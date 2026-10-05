@@ -1,0 +1,48 @@
+using UnityEngine;
+
+namespace MorskoyBoy
+{
+    /// <summary>
+    /// Башня главного калибра. Скорость поворота ограничена, поэтому перенос огня занимает время;
+    /// у башни есть сектор обстрела, поэтому борт к цели позволяет стрелять всеми башнями (раздел 3 GDD).
+    /// </summary>
+    public class Turret : MonoBehaviour
+    {
+        public float halfArc = 135f;    // сектор обстрела в каждую сторону от оси башни, град
+        public float turnRate = 26f;    // град/с
+        public Transform barrels;
+        public Transform muzzle;
+
+        public bool Aligned { get; private set; }
+        public bool InArc { get; private set; }
+
+        Transform shipRoot;
+        float centerYaw;
+        float offset;
+
+        public void Setup(Transform ship, float center, Transform barrelPivot, Transform muzzlePoint)
+        {
+            shipRoot = ship;
+            centerYaw = center;
+            barrels = barrelPivot;
+            muzzle = muzzlePoint;
+        }
+
+        public void Track(Vector3 worldTarget, float dt)
+        {
+            Vector3 local = shipRoot.InverseTransformPoint(worldTarget) - transform.localPosition;
+            float desired = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
+            float delta = Mathf.DeltaAngle(centerYaw, desired);
+            InArc = Mathf.Abs(delta) <= halfArc;
+            float clamped = Mathf.Clamp(delta, -halfArc, halfArc);
+            // Отсчёт от оси башни: ствол никогда не проходит через «мёртвый» сектор над надстройкой.
+            offset = Mathf.MoveTowards(offset, clamped, turnRate * dt);
+            transform.localRotation = Quaternion.Euler(0f, centerYaw + offset, 0f);
+            Aligned = InArc && Mathf.Abs(offset - clamped) < 2.5f;
+
+            float dist = new Vector2(local.x, local.z).magnitude;
+            float elevation = Mathf.Lerp(2f, 22f, Mathf.Clamp01(dist / 2500f));
+            barrels.localRotation = Quaternion.Euler(-elevation, 0f, 0f);
+        }
+    }
+}
