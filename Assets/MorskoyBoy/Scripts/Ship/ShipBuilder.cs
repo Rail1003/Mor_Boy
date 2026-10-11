@@ -3,9 +3,9 @@ using UnityEngine;
 namespace MorskoyBoy
 {
     /// <summary>
-    /// Линкор-заглушка из примитивов: одна модель на весь флот, башни — отдельные вращающиеся объекты
-    /// (требования из раздела 8 GDD). Настоящая модель подставляется вместо Box/Cyl ниже;
-    /// важно сохранить BridgeAnchor, AimPoint и три башни с точками Muzzle.
+    /// Линкор флота: одна модель на весь флот, башни — отдельные вращающиеся объекты
+    /// (требования из раздела 8 GDD). Берётся модель Richelieu из Resources; если её нет —
+    /// заглушка из примитивов с теми же точками: BridgeAnchor, AimPoint и три башни с Muzzle.
     /// Начало координат — центр корабля на ватерлинии, +Z — нос.
     /// </summary>
     public static class ShipBuilder
@@ -35,7 +35,52 @@ namespace MorskoyBoy
             return Vfx.Prim(PrimitiveType.Cylinder, name, parent, pos, scale, mat, true);
         }
 
+        /// <summary>
+        /// Модель линкора (Richelieu), собранная в редакторе: «Морской бой → Собрать модель линкора».
+        /// В префабе есть BridgeAnchor, AimPoint, BridgeShell и TurretA/B/C с Barrels/Muzzle.
+        /// </summary>
+        const string ModelResource = "Ships/Richelieu";
+        static readonly string[] ModelTurrets = { "TurretA", "TurretB", "TurretC" };
+
         public static Ship Build(string shipName)
+        {
+            var model = Resources.Load<GameObject>(ModelResource);
+            return model != null ? BuildFromModel(shipName, model) : BuildPrimitive(shipName);
+        }
+
+        static Ship BuildFromModel(string shipName, GameObject model)
+        {
+            var rootGo = new GameObject("Ship " + shipName);
+            Transform root = rootGo.transform;
+            if (World.Root != null) root.SetParent(World.Root, false);
+
+            var inst = Object.Instantiate(model, root, false);
+            inst.name = model.name;
+            Transform m = inst.transform;
+
+            var turrets = new Turret[ModelTurrets.Length];
+            for (int i = 0; i < ModelTurrets.Length; i++)
+            {
+                Transform t = m.Find(ModelTurrets[i]);
+                Transform barrels = t.Find("Barrels");
+                // Башня может стоять в модели развёрнутой к корме — её ось и есть центр сектора.
+                float centerYaw = Mathf.DeltaAngle(0f, t.localEulerAngles.y);
+                var turret = t.gameObject.AddComponent<Turret>();
+                turret.Setup(root, centerYaw, barrels, barrels.Find("Muzzle"));
+                turrets[i] = turret;
+            }
+
+            var motor = rootGo.AddComponent<ShipMotor>();
+            var battery = rootGo.AddComponent<MainBattery>();
+            var ai = rootGo.AddComponent<AllyAI>();
+            var ship = rootGo.AddComponent<Ship>();
+            battery.Setup(ship, turrets);
+            ship.Setup(shipName, motor, battery, ai, m.Find("BridgeAnchor"), m.Find("AimPoint"), m.Find("BridgeShell").gameObject);
+            ai.Setup(ship);
+            return ship;
+        }
+
+        static Ship BuildPrimitive(string shipName)
         {
             EnsureMaterials();
             var rootGo = new GameObject("Ship " + shipName);

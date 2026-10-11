@@ -16,6 +16,8 @@ namespace MorskoyBoy
         const float HoverHeight = 55f;
         const float KeepRange = 850f;
         const float IntroTime = 8f;
+        /// <summary>Модель Poseidon, собранная в редакторе: «Морской бой → Настроить остальные модели».</summary>
+        const string ModelResource = "Ships/Poseidon";
 
         static readonly Color[] PhaseColors =
         {
@@ -48,6 +50,8 @@ namespace MorskoyBoy
         float age, introT, attackTimer;
         float glow, glowTarget, hitFlash;
         bool attacking, dying;
+        bool shaped;    // у модели есть нос — она разворачивается к флоту, а не вращается диском
+        float yaw;
         int lastAttack = -1;
         float deathT, deathFxTimer;
 
@@ -74,15 +78,36 @@ namespace MorskoyBoy
             theta0 = Mathf.Atan2(fromFleet.x, fromFleet.z) * Mathf.Rad2Deg;
             transform.position = new Vector3(flatPos.x, height, flatPos.z);
 
-            // Гладкий тёмный корпус-диск со светящимся поясом — контраст со сталью и дымом земных кораблей.
-            Material hullMat = Vfx.Lit(new Color(0.07f, 0.08f, 0.11f), 0.92f);
             glowMat = Vfx.UnlitInstance(PhaseColors[0]);
-
-            Vfx.Ellipsoid("Hull", transform, Vector3.zero, new Vector3(110f, 20f, 110f), hullMat, true);
-            Vfx.Ellipsoid("Dome", transform, new Vector3(0f, 12f, 0f), new Vector3(45f, 22.5f, 45f), hullMat, true);
-            Vfx.Prim(PrimitiveType.Cylinder, "GlowRing", transform, Vector3.zero, new Vector3(236f, 1.5f, 236f), glowMat);
-            var em = Vfx.Prim(PrimitiveType.Sphere, "Emitter", transform, new Vector3(0f, -18f, 0f), new Vector3(36f, 36f, 36f), glowMat);
-            emitter = em.transform;
+            var model = Resources.Load<GameObject>(ModelResource);
+            if (model != null)
+            {
+                // Модель Poseidon: тёмный корпус, огни на материале Alien_Glow перекрашиваются по фазам.
+                var inst = Instantiate(model, transform, false);
+                inst.name = "Model";
+                foreach (var r in inst.GetComponentsInChildren<Renderer>())
+                {
+                    var mats = r.sharedMaterials;
+                    for (int i = 0; i < mats.Length; i++)
+                        if (mats[i] != null && mats[i].name == "Alien_Glow") mats[i] = glowMat;
+                    r.sharedMaterials = mats;
+                }
+                Transform point = inst.transform.Find("Emitter");
+                var em = Vfx.Prim(PrimitiveType.Sphere, "EmitterGlow", point, Vector3.zero, new Vector3(22f, 22f, 22f), glowMat);
+                emitter = em.transform;
+                shaped = true;
+                yaw = theta0 + 180f;
+            }
+            else
+            {
+                // Гладкий тёмный корпус-диск со светящимся поясом — контраст со сталью и дымом земных кораблей.
+                Material hullMat = Vfx.Lit(new Color(0.07f, 0.08f, 0.11f), 0.92f);
+                Vfx.Ellipsoid("Hull", transform, Vector3.zero, new Vector3(110f, 20f, 110f), hullMat, true);
+                Vfx.Ellipsoid("Dome", transform, new Vector3(0f, 12f, 0f), new Vector3(45f, 22.5f, 45f), hullMat, true);
+                Vfx.Prim(PrimitiveType.Cylinder, "GlowRing", transform, Vector3.zero, new Vector3(236f, 1.5f, 236f), glowMat);
+                var em = Vfx.Prim(PrimitiveType.Sphere, "Emitter", transform, new Vector3(0f, -18f, 0f), new Vector3(36f, 36f, 36f), glowMat);
+                emitter = em.transform;
+            }
 
             var beamGo = new GameObject("Beam");
             beamGo.transform.SetParent(transform, false);
@@ -142,7 +167,15 @@ namespace MorskoyBoy
                 height = HoverHeight + Mathf.Sin(age * 0.6f) * 3f;
             }
             transform.position = new Vector3(flatPos.x, height, flatPos.z);
-            transform.rotation = Quaternion.Euler(0f, age * 6f, 0f);
+            if (shaped)
+            {
+                // Нос к центру флота, разворот медленный, как у большого корабля.
+                Vector3 toFleet = World.FleetCentroid() - flatPos;
+                if (toFleet.sqrMagnitude > 1f)
+                    yaw = Mathf.MoveTowardsAngle(yaw, Mathf.Atan2(toFleet.x, toFleet.z) * Mathf.Rad2Deg, 8f * dt);
+            }
+            else yaw = age * 6f;
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
             // --- фазы по остатку прочности ---
             int p = Hp01 > 0.66f ? 1 : (Hp01 > 0.33f ? 2 : 3);
@@ -339,7 +372,8 @@ namespace MorskoyBoy
 
             height -= (4f + deathT * 4f) * dt;
             transform.position = new Vector3(flatPos.x, height, flatPos.z);
-            transform.rotation = Quaternion.Euler(deathT * 5f, age * 6f, deathT * 3f);
+            if (!shaped) yaw = age * 6f;
+            transform.rotation = Quaternion.Euler(deathT * 5f, yaw, deathT * 3f);
             Color c = PhaseColors[Phase - 1] * Mathf.Abs(Mathf.Sin(age * 15f));
             c.a = 1f;
             glowMat.color = c;
