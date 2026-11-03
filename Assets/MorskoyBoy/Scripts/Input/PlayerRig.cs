@@ -49,7 +49,6 @@ namespace MorskoyBoy
 
         void Build()
         {
-            I = this;
             trackingSpace = new GameObject("TrackingSpace").transform;
             trackingSpace.SetParent(transform, false);
 
@@ -62,6 +61,7 @@ namespace MorskoyBoy
             camGo.AddComponent<AudioListener>();
         }
 
+        void Awake() { I = this; }
         void OnEnable() { InputSystem.onAfterUpdate += ApplyHeadPose; }
         void OnDisable() { InputSystem.onAfterUpdate -= ApplyHeadPose; }
         void OnDestroy() { if (I == this) I = null; }

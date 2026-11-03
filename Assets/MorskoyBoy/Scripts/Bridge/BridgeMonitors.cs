@@ -22,22 +22,23 @@ namespace MorskoyBoy
         static readonly Color Bad = new Color(1f, 0.35f, 0.3f);
         static readonly Color BarBack = new Color(0.1f, 0.16f, 0.2f);
 
+        // Ссылки на элементы экранов сохраняются в сцене.
         // центральный
-        Text centerTitle, centerBody, centerFooter, enemyInfo;
-        RectTransform enemyGroup;
-        UiBar enemyBar;
+        [SerializeField] Text centerTitle, centerBody, centerFooter, enemyInfo;
+        [SerializeField] RectTransform enemyGroup;
+        [SerializeField] UiBar enemyBar;
         // левый
-        Text ownTitle, fleetList;
-        UiBar ownBar;
+        [SerializeField] Text ownTitle, fleetList;
+        [SerializeField] UiBar ownBar;
         // правый
-        Image[] fleetDots;
-        Image alienDot;
+        [SerializeField] Image[] fleetDots;
+        [SerializeField] Image alienDot;
         // пульт
-        Text telegraphText, speedText, gunsText;
-        UiBar rudderBar;
+        [SerializeField] Text telegraphText, speedText, gunsText;
+        [SerializeField] UiBar rudderBar;
         // оверлей платформы
-        Text pitchText, rollText;
-        UiBar pitchBar, rollBar;
+        [SerializeField] Text pitchText, rollText;
+        [SerializeField] UiBar pitchBar, rollBar;
 
         readonly StringBuilder sb = new StringBuilder(512);
 

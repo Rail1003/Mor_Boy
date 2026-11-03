@@ -110,7 +110,7 @@ namespace MorskoyBoy
     /// <summary>Баланс. Три числа сложности из раздела 7 GDD — AlienHp, AttackIntervalScale, PlayerFocus.</summary>
     public static class Balance
     {
-        public static int AllyCount = 3;              // раздел 6: три союзника + корабль игрока
+        public static int AllyCount = 3;              // раздел 6: три союзника + корабль игрока (столько ставит «Собрать сцену»; в игре — сколько их в сцене)
         public static float ShipHp = 1000f;
 
         public static float PlayerReload = 5f;
@@ -126,7 +126,7 @@ namespace MorskoyBoy
         public static float ArenaRadius = 1800f;      // мягкая граница арены
     }
 
-    /// <summary>Общее состояние мира: флот, враг, корень сцены боя.</summary>
+    /// <summary>Общее состояние мира: флот, враг и Root — куда складываются снаряды, взрывы и звуки.</summary>
     public static class World
     {
         public static Transform Root;
@@ -191,8 +191,9 @@ namespace MorskoyBoy
             return null;
         }
 
+        /// <summary>Забыть прежний мир — при запуске и при перезагрузке сцены.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics()
+        public static void Clear()
         {
             Root = null; Fleet.Clear(); FleetNames.Clear(); PlayerShip = null; Alien = null;
             BattleActive = false; FleetInvulnerable = false;

@@ -29,6 +29,11 @@ namespace MorskoyBoy
             return sea;
         }
 
+        // Сетка в сцене — плоская, для вида в редакторе; в игре строится своя, с волнами.
+        void Awake() { GetComponent<MeshFilter>().sharedMesh = BuildMesh(); }
+
+        void OnDestroy() { if (mesh != null) Destroy(mesh); }
+
         Mesh BuildMesh()
         {
             int side = N + 1;

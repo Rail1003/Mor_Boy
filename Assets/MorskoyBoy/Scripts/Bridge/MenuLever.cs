@@ -38,8 +38,13 @@ namespace MorskoyBoy
             pivot = leverPivot;
             knob = leverKnob;
             knobRenderer = leverKnobRenderer;
-            knobMat = knobRenderer.material;
+        }
+
+        void Awake()
+        {
             Count = 3;
+            // Свой экземпляр материала: цвет рукоятки меняется на лету, а ассет материала трогать нельзя.
+            if (knobRenderer != null) knobMat = knobRenderer.material;
         }
 
         /// <summary>Сменить число положений (страница меню) и вернуть рычаг на первый пункт.</summary>

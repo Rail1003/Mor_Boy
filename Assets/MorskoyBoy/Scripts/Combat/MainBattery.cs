@@ -15,6 +15,9 @@ namespace MorskoyBoy
         public float shellSpeed = 230f;   // м/с по горизонтали
         public float shellGravity = 20f;
 
+        [Tooltip("Башни главного калибра этого корабля.")]
+        public Turret[] turrets = new Turret[0];
+
         public Vector3 AimPoint;
         public bool HasAim;
 
@@ -26,13 +29,10 @@ namespace MorskoyBoy
         static readonly Color ShellColor = new Color(1f, 0.75f, 0.35f, 1f);
 
         Ship ship;
-        Turret[] turrets;
 
-        public void Setup(Ship owner, Turret[] guns)
-        {
-            ship = owner;
-            turrets = guns;
-        }
+        public void Setup(Turret[] guns) { turrets = guns; }
+
+        void Awake() { ship = GetComponent<Ship>(); }
 
         void Update()
         {

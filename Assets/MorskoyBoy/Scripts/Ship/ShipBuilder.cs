@@ -7,6 +7,7 @@ namespace MorskoyBoy
     /// (требования из раздела 8 GDD). Берётся модель Richelieu из Resources; если её нет —
     /// заглушка из примитивов с теми же точками: BridgeAnchor, AimPoint и три башни с Muzzle.
     /// Начало координат — центр корабля на ватерлинии, +Z — нос.
+    /// Вызывается сборщиком сцены в редакторе («Морской бой → Собрать сцену»); игра корабли не строит.
     /// </summary>
     public static class ShipBuilder
     {
@@ -54,19 +55,18 @@ namespace MorskoyBoy
             Transform root = rootGo.transform;
             if (World.Root != null) root.SetParent(World.Root, false);
 
-            var inst = Object.Instantiate(model, root, false);
+            var inst = Vfx.InstantiateModel(model, root);
             inst.name = model.name;
             Transform m = inst.transform;
 
             var turrets = new Turret[ModelTurrets.Length];
             for (int i = 0; i < ModelTurrets.Length; i++)
             {
+                // Башня может стоять в модели развёрнутой к корме — её ось и есть центр сектора (см. Turret).
                 Transform t = m.Find(ModelTurrets[i]);
                 Transform barrels = t.Find("Barrels");
-                // Башня может стоять в модели развёрнутой к корме — её ось и есть центр сектора.
-                float centerYaw = Mathf.DeltaAngle(0f, t.localEulerAngles.y);
                 var turret = t.gameObject.AddComponent<Turret>();
-                turret.Setup(root, centerYaw, barrels, barrels.Find("Muzzle"));
+                turret.Setup(barrels, barrels.Find("Muzzle"));
                 turrets[i] = turret;
             }
 
@@ -74,9 +74,8 @@ namespace MorskoyBoy
             var battery = rootGo.AddComponent<MainBattery>();
             var ai = rootGo.AddComponent<AllyAI>();
             var ship = rootGo.AddComponent<Ship>();
-            battery.Setup(ship, turrets);
+            battery.Setup(turrets);
             ship.Setup(shipName, motor, battery, ai, m.Find("BridgeAnchor"), m.Find("AimPoint"), m.Find("BridgeShell").gameObject);
-            ai.Setup(ship);
             return ship;
         }
 
@@ -122,9 +121,8 @@ namespace MorskoyBoy
             var battery = rootGo.AddComponent<MainBattery>();
             var ai = rootGo.AddComponent<AllyAI>();
             var ship = rootGo.AddComponent<Ship>();
-            battery.Setup(ship, turrets);
+            battery.Setup(turrets);
             ship.Setup(shipName, motor, battery, ai, anchor, aim, shell);
-            ai.Setup(ship);
             return ship;
         }
 
@@ -150,7 +148,7 @@ namespace MorskoyBoy
             muzzle.localPosition = new Vector3(0f, 0f, 15f);
 
             var turret = go.AddComponent<Turret>();
-            turret.Setup(root, centerYaw, barrels, muzzle);
+            turret.Setup(barrels, muzzle);
             return turret;
         }
     }

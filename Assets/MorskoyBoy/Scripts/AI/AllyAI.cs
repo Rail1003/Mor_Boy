@@ -18,9 +18,9 @@ namespace MorskoyBoy
         float fireDelay;
         Vector3 aimError;
 
-        public void Setup(Ship owner)
+        void Awake()
         {
-            ship = owner;
+            ship = GetComponent<Ship>();
             orbitDir = Random.value < 0.5f ? -1f : 1f;
             flipTimer = Random.Range(35f, 70f);
             fireDelay = Random.Range(1f, 6f);

@@ -39,10 +39,14 @@ namespace MorskoyBoy
             displayName = shipName;
             motor = m; battery = b; ai = a;
             bridgeAnchor = anchor; aimPoint = aim; bridgeShell = shell;
+        }
+
+        void Awake()
+        {
             maxHp = Balance.ShipHp;
             hp = maxHp;
             IsAlive = true;
-            SetPlayer(false);
+            SetPlayer(isPlayer);
         }
 
         /// <summary>Передать корабль игроку или вернуть ИИ.</summary>

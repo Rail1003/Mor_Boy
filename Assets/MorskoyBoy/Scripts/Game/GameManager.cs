@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace MorskoyBoy
 {
@@ -10,7 +11,11 @@ namespace MorskoyBoy
 
     /// <summary>
     /// Слой игры (разделы 5 и 9 GDD): меню на мостике → начало боя → бой → пересадка / победа / поражение.
-    /// Здесь же управление кораблём игрока (раздел 3, «Схема управления») и сборка всей сцены кодом.
+    /// Здесь же управление кораблём игрока (раздел 3, «Схема управления»).
+    ///
+    /// Всё, что видно в игре, расставлено в сцене (её собирает «Морской бой → Собрать сцену», дальше
+    /// она правится в редакторе). Союзники и враг в меню скрыты и появляются по «Начать бой» там,
+    /// где стоят в сцене. Возврат в меню — перезагрузка сцены.
     /// </summary>
     public class GameManager : MonoBehaviour
     {
@@ -24,28 +29,34 @@ namespace MorskoyBoy
         public string[] MenuItems { get { return items; } }
         public int MenuIndex { get { return bridge != null ? bridge.menuLever.Index : 0; } }
 
+        [Header("Игрок")]
+        public PlayerRig rig;
+        public ScreenFader fader;
+        [Tooltip("Мостик переезжает на корабль игрока и при пересадке — на следующий; смещение от BridgeAnchor сохраняется.")]
         public Bridge bridge;
 
-        PlayerRig rig;
+        [Header("Мир")]
+        public SeaSurface sea;
+        [Tooltip("Корабль, на мостике которого игрок начинает.")]
+        public Ship playerShip;
+        [Tooltip("Союзники: в меню скрыты, по «Начать бой» появляются там, где стоят в сцене.")]
+        public Ship[] allies = new Ship[0];
+        [Tooltip("Инопланетный корабль: в меню скрыт, по «Начать бой» поднимается из воды в своей точке сцены.")]
+        public AlienShip alien;
+
+        [Header("Прицел")]
+        public Transform reticle;
+        public LineRenderer aimLine;
+
         ShipInput input;
         PlatformAdapter platform;
-        ScreenFader fader;
-        SeaSurface sea;
         AudioSource hum;
-        Transform reticle;
         Material reticleMat;
-        LineRenderer aimLine;
 
         string[] items = new string[0];
         MenuPage settingsReturn = MenuPage.Main;
         bool busy, transferRunning, stickArmed = true;
         float victoryTimer;
-
-        public static GameManager Create()
-        {
-            var go = new GameObject("MorskoyBoy");
-            return go.AddComponent<GameManager>();
-        }
 
         public string MenuTitle
         {
@@ -61,51 +72,50 @@ namespace MorskoyBoy
             }
         }
 
-        // ---------- сборка сцены ----------
+        // ---------- запуск ----------
 
         void Awake()
         {
             I = this;
             GameSettings.Load();
+            World.Clear();
+            World.Root = new GameObject("Effects").transform;   // снаряды, взрывы, звуки — то, что живёт секунды
 
-            // Камеры сцены нам не нужны: голова игрока — в PlayerRig.
+            input = GetOrAdd<ShipInput>();
+            platform = GetOrAdd<PlatformAdapter>();
+            GetOrAdd<HapticsAdapter>();
+
+            // Других камер не нужно: голова игрока — в PlayerRig.
             Camera[] existing = Camera.allCameras;
-            for (int i = 0; i < existing.Length; i++) existing[i].gameObject.SetActive(false);
+            for (int i = 0; i < existing.Length; i++)
+                if (existing[i] != rig.cam) existing[i].gameObject.SetActive(false);
 
-            World.Root = new GameObject("World").transform;
-            input = gameObject.AddComponent<ShipInput>();
-            rig = PlayerRig.Create();
-            platform = gameObject.AddComponent<PlatformAdapter>();
-            gameObject.AddComponent<HapticsAdapter>();
-            fader = ScreenFader.Create(rig.cam.transform);
             Sfx.Init(rig.cam.transform);
             hum = Sfx.Loop(Sfx.Hum, rig.cam.transform, 0.1f, false);
+            if (sea != null && sea.follow == null) sea.follow = rig.transform;
 
-            SetupEnvironment();
-            sea = SeaSurface.Create(transform);
-            sea.follow = rig.transform;
-
-            bridge = Bridge.Build();
             bridge.menuLever.Confirmed += OnMenuConfirm;
 
-            // Прицельная марка и тонкий луч от контроллера-указки.
-            reticleMat = Vfx.UnlitInstance(new Color(0.3f, 1f, 0.4f, 0.75f));
-            reticle = Vfx.Prim(PrimitiveType.Sphere, "Reticle", transform, Vector3.zero, Vector3.one, reticleMat).transform;
-            reticle.gameObject.SetActive(false);
-            var lineGo = new GameObject("AimLine");
-            lineGo.transform.SetParent(transform, false);
-            aimLine = lineGo.AddComponent<LineRenderer>();
-            aimLine.useWorldSpace = true;
-            aimLine.positionCount = 2;
-            aimLine.startWidth = 0.008f;
-            aimLine.endWidth = 0.003f;
-            aimLine.sharedMaterial = Vfx.Unlit(new Color(0.5f, 0.9f, 1f, 0.5f));
-            aimLine.enabled = false;
+            // Свой экземпляр материала прицела: его цвет меняется каждый кадр.
+            reticleMat = reticle.GetComponent<Renderer>().material;
+            HideAim();
 
-            BuildMenuWorld();
+            // Союзники и враг ждут начала боя.
+            for (int i = 0; i < allies.Length; i++)
+                if (allies[i] != null) allies[i].gameObject.SetActive(false);
+            if (alien != null) alien.gameObject.SetActive(false);
         }
 
-        void Start() { StartCoroutine(fader.Fade(0f, 1f)); }
+        /// <summary>Меню: линкор стоит на спокойной воде, платформа слегка покачивается (раздел 5 GDD).</summary>
+        void Start()
+        {
+            Sea.Calm = 0.3f;
+            AddToFleet(playerShip);
+            AttachBridge(playerShip);
+            State = GameState.Menu;
+            OpenPage(MenuPage.Main);
+            StartCoroutine(fader.Fade(0f, 1f));
+        }
 
         void OnDestroy()
         {
@@ -114,97 +124,52 @@ namespace MorskoyBoy
             if (I == this) I = null;
         }
 
-        /// <summary>Сумерки над открытым морем: холодный свет, туман к горизонту (раздел 6 GDD, «Арена»).</summary>
-        void SetupEnvironment()
+        T GetOrAdd<T>() where T : Component
         {
-            var sunGo = new GameObject("Sun");
-            sunGo.transform.SetParent(transform, false);
-            sunGo.transform.rotation = Quaternion.Euler(14f, -150f, 0f);
-            var sun = sunGo.AddComponent<Light>();
-            sun.type = LightType.Directional;
-            sun.color = new Color(0.72f, 0.8f, 1f);
-            sun.intensity = 0.85f;
-            sun.shadows = LightShadows.None;
-
-            Color horizon = new Color(0.27f, 0.36f, 0.46f);
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.2f, 0.25f, 0.32f);
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = 500f;
-            RenderSettings.fogEndDistance = 7000f;
-            RenderSettings.fogColor = horizon;
-
-            Shader skyShader = Shader.Find("Skybox/Procedural");
-            if (skyShader != null)
-            {
-                var sky = new Material(skyShader);
-                sky.SetFloat("_SunSize", 0.03f);
-                sky.SetFloat("_AtmosphereThickness", 0.9f);
-                sky.SetColor("_SkyTint", new Color(0.35f, 0.45f, 0.6f));
-                sky.SetColor("_GroundColor", new Color(0.12f, 0.17f, 0.22f));
-                sky.SetFloat("_Exposure", 0.55f);
-                RenderSettings.skybox = sky;
-                RenderSettings.sun = sun;
-                rig.cam.clearFlags = CameraClearFlags.Skybox;
-            }
-            else
-            {
-                rig.cam.clearFlags = CameraClearFlags.SolidColor;
-                rig.cam.backgroundColor = horizon;
-            }
+            T c = GetComponent<T>();
+            return c != null ? c : gameObject.AddComponent<T>();
         }
 
         // ---------- мир ----------
 
-        void ResetWorld()
+        void AddToFleet(Ship s)
         {
-            bridge.transform.SetParent(null, false);
-            if (World.Root != null) Destroy(World.Root.gameObject);
-            World.Root = new GameObject("World").transform;
-            World.Fleet.Clear();
-            World.FleetNames.Clear();
-            World.PlayerShip = null;
-            World.Alien = null;
-            World.BattleActive = false;
-            World.FleetInvulnerable = false;
-        }
-
-        Ship SpawnShip(int index, Vector3 pos)
-        {
-            string shipName = ShipBuilder.Names[index % ShipBuilder.Names.Length];
-            Ship s = ShipBuilder.Build(shipName);
-            s.motor.Place(pos, 0f);
             s.Destroyed += OnShipDestroyed;
             World.Fleet.Add(s);
-            World.FleetNames.Add(shipName);
-            return s;
+            World.FleetNames.Add(s.displayName);
         }
 
-        /// <summary>Посадить игрока на мостик корабля. Мостик один на весь флот и просто переезжает (раздел 4 GDD).</summary>
+        /// <summary>
+        /// Посадить игрока на мостик корабля. Мостик один на весь флот и просто переезжает (раздел 4 GDD);
+        /// его смещение от BridgeAnchor, выставленное в сцене, сохраняется.
+        /// </summary>
         void AttachBridge(Ship s)
         {
+            Vector3 localPos = bridge.transform.localPosition;
+            Quaternion localRot = bridge.transform.localRotation;
             bridge.transform.SetParent(s.bridgeAnchor, false);
-            bridge.transform.localPosition = Vector3.zero;
-            bridge.transform.localRotation = Quaternion.identity;
+            bridge.transform.localPosition = localPos;
+            bridge.transform.localRotation = localRot;
             s.SetPlayer(true);
             World.PlayerShip = s;
             rig.Follow(bridge.headAnchor);
         }
 
-        /// <summary>Меню: линкор стоит на спокойной воде, платформа слегка покачивается (раздел 5 GDD).</summary>
-        void BuildMenuWorld()
+        /// <summary>Возврат в меню — перезагрузка сцены: всё снова стоит так, как расставлено в редакторе.</summary>
+        void ReloadScene()
         {
-            ResetWorld();
-            Sea.Calm = 0.3f;
-            AttachBridge(SpawnShip(0, Vector3.zero));
-            State = GameState.Menu;
-            BattleTime = 0f;
             Time.timeScale = 1f;
             AudioListener.pause = false;
-            platform.HoldNeutral(false);
-            HideAim();
-            OpenPage(MenuPage.Main);
+            Scene scene = gameObject.scene;
+#if UNITY_EDITOR
+            if (scene.buildIndex < 0)
+            {
+                // Сцены нет в списке сборки — в редакторе её всё равно можно перезагрузить.
+                UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(scene.path, new LoadSceneParameters(LoadSceneMode.Single));
+                return;
+            }
+#endif
+            SceneManager.LoadScene(scene.buildIndex);
         }
 
         // ---------- меню ----------
@@ -315,20 +280,24 @@ namespace MorskoyBoy
             OpenPage(MenuPage.None);
             yield return StartCoroutine(fader.Fade(1f, 0.6f));
 
-            ResetWorld();
             Sea.Calm = 1f;
-
-            Ship player = SpawnShip(0, Vector3.zero);
-            float[] offsets = { -300f, 300f, -600f, 600f, -900f, 900f };
-            for (int i = 0; i < Balance.AllyCount && i < offsets.Length; i++)
+            for (int i = 0; i < allies.Length; i++)
             {
-                Ship ally = SpawnShip(i + 1, new Vector3(offsets[i], 0f, -40f * (i + 1)));
+                Ship ally = allies[i];
+                if (ally == null) continue;
+                ally.gameObject.SetActive(true);
                 ally.motor.telegraph = 1;
+                AddToFleet(ally);
             }
             ShipsAtStart = World.Fleet.Count;
-            AttachBridge(player);
 
-            World.Alien = AlienShip.Create(new Vector3(0f, 0f, 900f));
+            // Враг — после флота: разворачивается к его центру.
+            if (alien != null)
+            {
+                alien.gameObject.SetActive(true);
+                alien.Begin();
+                World.Alien = alien;
+            }
 
             State = GameState.Intro;
             BattleTime = 0f;
@@ -340,11 +309,9 @@ namespace MorskoyBoy
         IEnumerator ReturnToMenu()
         {
             busy = true;
+            platform.HoldNeutral(true);   // платформа уходит в нейтраль за время затемнения
             yield return StartCoroutine(fader.Fade(1f, 0.6f));
-            fader.ShowMessage(null);
-            BuildMenuWorld();
-            yield return StartCoroutine(fader.Fade(0f, 0.8f));
-            busy = false;
+            ReloadScene();
         }
 
         void OnShipDestroyed(Ship s)
@@ -408,9 +375,7 @@ namespace MorskoyBoy
             World.BattleActive = false;
             fader.ShowMessage("ПОРАЖЕНИЕ\n<size=44>Все корабли флота уничтожены</size>");
             yield return new WaitForSeconds(5f);
-            fader.ShowMessage(null);
-            BuildMenuWorld();
-            yield return StartCoroutine(fader.Fade(0f, 0.8f));
+            ReloadScene();   // экран уже тёмный — меню откроется из затемнения
         }
 
         /// <summary>Победа: прочность инопланетного корабля упала до нуля. Итог — на центральном мониторе.</summary>

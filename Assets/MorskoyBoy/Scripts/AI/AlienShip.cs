@@ -40,9 +40,14 @@ namespace MorskoyBoy
 
         public event Action<AlienShip> Destroyed;
 
-        Transform emitter;
+        [SerializeField] Transform emitter;
+        [SerializeField] LineRenderer beam;
+        [Tooltip("Материал огней. В игре везде заменяется своим экземпляром, который перекрашивается по фазам.")]
+        [SerializeField] Material glowSource;
+        [Tooltip("У модели есть нос — она разворачивается к флоту, а не вращается диском.")]
+        [SerializeField] bool shaped;
+
         Material glowMat;
-        LineRenderer beam;
         AudioSource beamLoop;
         Vector3 flatPos;
         float height;
@@ -50,62 +55,57 @@ namespace MorskoyBoy
         float age, introT, attackTimer;
         float glow, glowTarget, hitFlash;
         bool attacking, dying;
-        bool shaped;    // у модели есть нос — она разворачивается к флоту, а не вращается диском
         float yaw;
         int lastAttack = -1;
         float deathT, deathFxTimer;
 
+        /// <summary>
+        /// Сборка корабля для сцены (вызывается сборщиком сцены в редакторе). В сцене корабль стоит
+        /// на высоте парения носом к флоту — как после появления; в бою он поднимается из воды (Begin).
+        /// </summary>
         public static AlienShip Create(Vector3 flatPosition)
         {
             var go = new GameObject("AlienShip");
             if (World.Root != null) go.transform.SetParent(World.Root, false);
             var alien = go.AddComponent<AlienShip>();
-            alien.Build(flatPosition);
+            alien.Build();
+            go.transform.position = new Vector3(flatPosition.x, HoverHeight, flatPosition.z);
+            go.transform.rotation = Quaternion.Euler(0f, alien.shaped ? ThetaFromFleet(flatPosition) + 180f : 0f, 0f);
             return alien;
         }
 
-        void Build(Vector3 flatPosition)
+        static float ThetaFromFleet(Vector3 flatPos)
         {
-            maxHp = Balance.AlienHp;
-            hp = maxHp;
-            IsAlive = true;
-            Phase = 1;
-            Status = "";
-
-            flatPos = new Vector3(flatPosition.x, 0f, flatPosition.z);
-            height = -45f;
             Vector3 fromFleet = flatPos - World.FleetCentroid();
-            theta0 = Mathf.Atan2(fromFleet.x, fromFleet.z) * Mathf.Rad2Deg;
-            transform.position = new Vector3(flatPos.x, height, flatPos.z);
+            return Mathf.Atan2(fromFleet.x, fromFleet.z) * Mathf.Rad2Deg;
+        }
 
-            glowMat = Vfx.UnlitInstance(PhaseColors[0]);
+        void Build()
+        {
             var model = Resources.Load<GameObject>(ModelResource);
             if (model != null)
             {
                 // Модель Poseidon: тёмный корпус, огни на материале Alien_Glow перекрашиваются по фазам.
-                var inst = Instantiate(model, transform, false);
+                var inst = Vfx.InstantiateModel(model, transform);
                 inst.name = "Model";
                 foreach (var r in inst.GetComponentsInChildren<Renderer>())
-                {
-                    var mats = r.sharedMaterials;
-                    for (int i = 0; i < mats.Length; i++)
-                        if (mats[i] != null && mats[i].name == "Alien_Glow") mats[i] = glowMat;
-                    r.sharedMaterials = mats;
-                }
+                    foreach (var m in r.sharedMaterials)
+                        if (m != null && m.name == "Alien_Glow") glowSource = m;
+                if (glowSource == null) glowSource = Vfx.UnlitInstance(PhaseColors[0]);
                 Transform point = inst.transform.Find("Emitter");
-                var em = Vfx.Prim(PrimitiveType.Sphere, "EmitterGlow", point, Vector3.zero, new Vector3(22f, 22f, 22f), glowMat);
+                var em = Vfx.Prim(PrimitiveType.Sphere, "EmitterGlow", point, Vector3.zero, new Vector3(22f, 22f, 22f), glowSource);
                 emitter = em.transform;
                 shaped = true;
-                yaw = theta0 + 180f;
             }
             else
             {
                 // Гладкий тёмный корпус-диск со светящимся поясом — контраст со сталью и дымом земных кораблей.
+                glowSource = Vfx.UnlitInstance(PhaseColors[0]);
                 Material hullMat = Vfx.Lit(new Color(0.07f, 0.08f, 0.11f), 0.92f);
                 Vfx.Ellipsoid("Hull", transform, Vector3.zero, new Vector3(110f, 20f, 110f), hullMat, true);
                 Vfx.Ellipsoid("Dome", transform, new Vector3(0f, 12f, 0f), new Vector3(45f, 22.5f, 45f), hullMat, true);
-                Vfx.Prim(PrimitiveType.Cylinder, "GlowRing", transform, Vector3.zero, new Vector3(236f, 1.5f, 236f), glowMat);
-                var em = Vfx.Prim(PrimitiveType.Sphere, "Emitter", transform, new Vector3(0f, -18f, 0f), new Vector3(36f, 36f, 36f), glowMat);
+                Vfx.Prim(PrimitiveType.Cylinder, "GlowRing", transform, Vector3.zero, new Vector3(236f, 1.5f, 236f), glowSource);
+                var em = Vfx.Prim(PrimitiveType.Sphere, "Emitter", transform, new Vector3(0f, -18f, 0f), new Vector3(36f, 36f, 36f), glowSource);
                 emitter = em.transform;
             }
 
@@ -118,6 +118,36 @@ namespace MorskoyBoy
             beam.endWidth = 16f;
             beam.sharedMaterial = Vfx.Unlit(Color.white);
             beam.enabled = false;
+        }
+
+        void Awake()
+        {
+            maxHp = Balance.AlienHp;
+            hp = maxHp;
+            IsAlive = true;
+            Phase = 1;
+            Status = "";
+
+            glowMat = Vfx.UnlitInstance(PhaseColors[0]);
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                    if (mats[i] != null && mats[i] == glowSource) mats[i] = glowMat;
+                r.sharedMaterials = mats;
+            }
+            if (beam != null) beam.enabled = false;
+        }
+
+        /// <summary>Начало боя: корабль поднимается из воды там, где стоит в сцене, носом к флоту.</summary>
+        public void Begin()
+        {
+            flatPos = new Vector3(transform.position.x, 0f, transform.position.z);
+            height = -45f;
+            theta0 = ThetaFromFleet(flatPos);
+            yaw = shaped ? theta0 + 180f : 0f;
+            transform.position = new Vector3(flatPos.x, height, flatPos.z);
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         }
 
         public void ApplyDamage(float amount, Vector3 worldPoint, Vector3 fromDirection, bool silent)

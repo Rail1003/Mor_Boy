@@ -71,6 +71,18 @@ namespace MorskoyBoy
             return m;
         }
 
+        /// <summary>
+        /// Копия модели. При сборке сцены в редакторе — экземпляр префаба: правки префаба модели
+        /// доходят до кораблей в сцене.
+        /// </summary>
+        public static GameObject InstantiateModel(GameObject model, Transform parent)
+        {
+#if UNITY_EDITOR
+            if (!Application.isPlaying) return (GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(model, parent);
+#endif
+            return Object.Instantiate(model, parent, false);
+        }
+
         public static GameObject Prim(PrimitiveType type, string name, Transform parent, Vector3 localPos, Vector3 localScale, Material mat, bool keepCollider = false)
         {
             var go = GameObject.CreatePrimitive(type);
@@ -82,7 +94,12 @@ namespace MorskoyBoy
             if (!keepCollider)
             {
                 var c = go.GetComponent<Collider>();
-                if (c != null) { c.enabled = false; Object.Destroy(c); }
+                if (c != null)
+                {
+                    c.enabled = false;
+                    // Превью сцены в редакторе строится вне Play, там Destroy недоступен.
+                    if (Application.isPlaying) Object.Destroy(c); else Object.DestroyImmediate(c);
+                }
             }
             return go;
         }

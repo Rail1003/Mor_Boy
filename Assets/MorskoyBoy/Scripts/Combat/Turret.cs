@@ -20,12 +20,18 @@ namespace MorskoyBoy
         float centerYaw;
         float offset;
 
-        public void Setup(Transform ship, float center, Transform barrelPivot, Transform muzzlePoint)
+        public void Setup(Transform barrelPivot, Transform muzzlePoint)
         {
-            shipRoot = ship;
-            centerYaw = center;
             barrels = barrelPivot;
             muzzle = muzzlePoint;
+        }
+
+        void Awake()
+        {
+            var ship = GetComponentInParent<Ship>();
+            shipRoot = ship != null ? ship.transform : transform.parent;
+            // Ось сектора — то, как башня стоит в сцене: кормовая развёрнута к корме.
+            centerYaw = Mathf.DeltaAngle(0f, transform.localEulerAngles.y);
         }
 
         public void Track(Vector3 worldTarget, float dt)

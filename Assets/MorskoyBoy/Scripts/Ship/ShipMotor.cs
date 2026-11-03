@@ -55,6 +55,13 @@ namespace MorskoyBoy
         float sinkT;
         float sinkSide = 1f;
 
+        void Awake()
+        {
+            // Корабль начинает там, где стоит в сцене.
+            flatPos = new Vector3(transform.position.x, 0f, transform.position.z);
+            heading = transform.eulerAngles.y;
+        }
+
         public void Place(Vector3 pos, float headingDeg)
         {
             flatPos = new Vector3(pos.x, 0f, pos.z);

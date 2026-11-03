@@ -79,11 +79,12 @@ namespace MorskoyBoy
     }
 
     /// <summary>Полоска: заполнение слева направо (прочность) или от середины в обе стороны (руль, pitch, roll).</summary>
+    [System.Serializable]
     public class UiBar
     {
-        readonly Image fill;
-        readonly Vector2 center;
-        readonly Vector2 size;
+        [SerializeField] Image fill;
+        [SerializeField] Vector2 center;
+        [SerializeField] Vector2 size;
 
         public UiBar(Transform parent, Vector2 pos, Vector2 barSize, Color back, Color fillColor, bool centerMark)
         {

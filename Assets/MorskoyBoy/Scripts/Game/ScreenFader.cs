@@ -7,9 +7,12 @@ namespace MorskoyBoy
     /// <summary>Затемнение перед глазами (переходы между меню, боем и кораблями) и надпись экрана поражения.</summary>
     public class ScreenFader : MonoBehaviour
     {
-        Image black;
-        Text message;
+        [SerializeField] Image black;
+        [SerializeField] Text message;
         float alpha = 1f;
+
+        // В сцене затемнение выключено, чтобы не закрывать вид из камеры; игра стартует с чёрного экрана.
+        void Awake() { Apply(); }
 
         public static ScreenFader Create(Transform head)
         {
@@ -23,7 +26,7 @@ namespace MorskoyBoy
             mrt.GetComponent<Canvas>().sortingOrder = 1001;
             fader.message = UiKit.MakeText(mrt, "Text", Vector2.zero, mrt.sizeDelta, 110, TextAnchor.MiddleCenter, Color.white);
             fader.message.enabled = false;
-            fader.Apply();
+            fader.black.enabled = false;
             return fader;
         }
 
