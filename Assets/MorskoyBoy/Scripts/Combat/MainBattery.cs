@@ -30,7 +30,11 @@ namespace MorskoyBoy
 
         Ship ship;
 
-        public void Setup(Turret[] guns) { turrets = guns; }
+        public void Setup(Turret[] guns)
+        {
+            turrets = guns;
+            ship = GetComponent<Ship>();
+        }
 
         void Awake() { ship = GetComponent<Ship>(); }
 
@@ -70,7 +74,7 @@ namespace MorskoyBoy
                     Vector2 r = Random.insideUnitCircle * spread;
                     Vector3 target = AimPoint + new Vector3(r.x, 0f, r.y);
                     Vector3 from = muzzlePos + t.muzzle.right * ((k - (shellsPerTurret - 1) * 0.5f) * 2.7f);
-                    Projectile.Spawn(Team.Fleet, from, target, shellSpeed, shellGravity, damagePerShell, 1.4f, ShellColor);
+                    Projectile.Spawn(ship.Team, from, target, shellSpeed, shellGravity, damagePerShell, 1.4f, ShellColor);
                 }
                 Vfx.MuzzleFlash(muzzlePos, dir);
                 sumDir += dir;

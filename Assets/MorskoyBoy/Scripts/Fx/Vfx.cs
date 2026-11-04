@@ -4,8 +4,9 @@ using UnityEngine;
 namespace MorskoyBoy
 {
     /// <summary>
-    /// Материалы и эффекты из примитивов. Все ассеты из раздела 8 GDD здесь — заглушки:
-    /// когда появятся настоящие модели и VFX, заменяется только этот файл и строители кораблей/мостика.
+    /// Материалы и эффекты. Взрывы, всплески, дульное пламя, вспышки и пожары — системы частиц из Resources/Fx
+    /// («Морской бой → Собрать эффекты», текстуры Kenney и набор Particle System VFX); если их нет —
+    /// заглушки из примитивов.
     /// </summary>
     public static class Vfx
     {
@@ -19,9 +20,74 @@ namespace MorskoyBoy
         static Material baseLit;
         static Material baseUnlit;
         static readonly Dictionary<Color, Material> sharedUnlit = new Dictionary<Color, Material>();
+        static readonly Dictionary<string, GameObject> fxPrefabs = new Dictionary<string, GameObject>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { baseLit = null; baseUnlit = null; sharedUnlit.Clear(); }
+        static void ResetStatics() { baseLit = null; baseUnlit = null; sharedUnlit.Clear(); fxPrefabs.Clear(); }
+
+        static GameObject FxPrefab(string name)
+        {
+            GameObject p;
+            if (!fxPrefabs.TryGetValue(name, out p))
+            {
+                p = Resources.Load<GameObject>("Fx/" + name);
+                fxPrefabs[name] = p;
+            }
+            return p;
+        }
+
+        /// <summary>Разовый эффект из Resources/Fx: размер — масштабом, цвет — перекраской всех систем; удаляется сам.</summary>
+        static bool SpawnFx(string name, Vector3 pos, Quaternion rot, float scale, Color? tint)
+        {
+            var prefab = FxPrefab(name);
+            if (prefab == null) return false;
+            var go = Object.Instantiate(prefab, pos, rot, World.Root);
+            go.transform.localScale = Vector3.one * scale;
+            float ttl = 0f;
+            foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
+            {
+                var main = ps.main;
+                if (tint.HasValue) main.startColor = tint.Value;
+                ttl = Mathf.Max(ttl, main.duration + main.startLifetime.constantMax);
+            }
+            Object.Destroy(go, ttl + 0.5f);
+            return true;
+        }
+
+        /// <summary>
+        /// Цвет материала: у частичного шейдера (Taproot/VFX Particle) это _TintColor с учётом его усиления,
+        /// у остальных — обычный цвет.
+        /// </summary>
+        public static void SetTint(Material m, Color c)
+        {
+            if (m.HasProperty("_TintColor"))
+            {
+                float boost = m.HasProperty("_Boost") ? Mathf.Max(0.01f, m.GetFloat("_Boost")) : 1f;
+                m.SetColor("_TintColor", new Color(c.r / boost, c.g / boost, c.b / boost, c.a / boost));
+            }
+            else m.color = c;
+        }
+
+        /// <summary>Пожар на палубе: пламя и чёрный дым, горит, пока жив объект-родитель.</summary>
+        public static GameObject AttachFire(Transform parent, Vector3 localPos, float scale)
+        {
+            var prefab = FxPrefab("Fire");
+            GameObject go;
+            if (prefab != null)
+            {
+                go = Object.Instantiate(prefab, parent);
+            }
+            else
+            {
+                go = new GameObject("Fire");
+                go.transform.SetParent(parent, false);
+                go.AddComponent<SmokeTrail>();
+            }
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = Quaternion.identity;
+            go.transform.localScale = Vector3.one * scale;
+            return go;
+        }
 
         static void Ensure()
         {
@@ -164,10 +230,13 @@ namespace MorskoyBoy
             go.AddComponent<TimedFx>().Init(s0, s1, c0, c1, life, vel);
         }
 
+        // Эффекты из Resources/Fx собраны под размер 10 м (вспышка — 20 м); size переводится в масштаб.
+
         /// <summary>Всплеск от промаха.</summary>
         public static void Splash(Vector3 pos, float size)
         {
             pos.y = 0f;
+            if (SpawnFx("Splash", pos, Quaternion.identity, size / 10f, null)) return;
             Puff(PrimitiveType.Cylinder, pos, new Vector3(size * 0.5f, 0.2f, size * 0.5f), new Vector3(size, size * 1.6f, size),
                 new Color(0.9f, 0.95f, 1f, 0.9f), new Color(0.9f, 0.95f, 1f, 0f), 1.6f, Vector3.zero);
         }
@@ -175,6 +244,7 @@ namespace MorskoyBoy
         /// <summary>Вспышка попадания или взрыв.</summary>
         public static void Explosion(Vector3 pos, float size)
         {
+            if (SpawnFx("Explosion", pos, Quaternion.identity, size / 10f, null)) return;
             Puff(PrimitiveType.Sphere, pos, Vector3.one * size * 0.3f, Vector3.one * size,
                 new Color(1f, 0.78f, 0.35f, 1f), new Color(1f, 0.2f, 0.05f, 0f), 0.7f, Vector3.zero);
             Puff(PrimitiveType.Sphere, pos, Vector3.one * size * 0.4f, Vector3.one * size * 1.6f,
@@ -184,15 +254,17 @@ namespace MorskoyBoy
         /// <summary>Дульное пламя и дым.</summary>
         public static void MuzzleFlash(Vector3 pos, Vector3 dir)
         {
+            if (SpawnFx("MuzzleFlash", pos, Quaternion.LookRotation(dir), 1f, null)) return;
             Puff(PrimitiveType.Sphere, pos + dir * 4f, Vector3.one * 3f, Vector3.one * 9f,
                 new Color(1f, 0.85f, 0.5f, 1f), new Color(1f, 0.4f, 0.1f, 0f), 0.25f, dir * 10f);
             Puff(PrimitiveType.Sphere, pos + dir * 6f, Vector3.one * 4f, Vector3.one * 16f,
                 new Color(0.6f, 0.6f, 0.6f, 0.7f), new Color(0.6f, 0.6f, 0.6f, 0f), 2.5f, dir * 6f + Vector3.up * 2f);
         }
 
-        /// <summary>Дым пожара на повреждённом корабле.</summary>
+        /// <summary>Клуб чёрного дыма.</summary>
         public static void Smoke(Vector3 pos, float size)
         {
+            if (SpawnFx("Smoke", pos, Quaternion.identity, size / 10f, null)) return;
             Puff(PrimitiveType.Sphere, pos, Vector3.one * size * 0.5f, Vector3.one * size * 2f,
                 new Color(0.08f, 0.08f, 0.08f, 0.7f), new Color(0.2f, 0.2f, 0.2f, 0f), 3.5f, new Vector3(3f, 7f, 1f));
         }
@@ -200,6 +272,7 @@ namespace MorskoyBoy
         /// <summary>Цветная вспышка (сигналы и попадания по пришельцу).</summary>
         public static void Flash(Vector3 pos, float size, Color color)
         {
+            if (SpawnFx("Flash", pos, Quaternion.identity, size / 20f, color)) return;
             Color end = color; end.a = 0f;
             Puff(PrimitiveType.Sphere, pos, Vector3.one * size * 0.4f, Vector3.one * size, color, end, 0.5f, Vector3.zero);
         }

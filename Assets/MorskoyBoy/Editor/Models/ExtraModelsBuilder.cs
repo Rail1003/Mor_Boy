@@ -10,8 +10,8 @@ namespace MorskoyBoy.EditorTools
     /// Настройка остальных моделей:
     ///  • Poseidon → префаб инопланетного корабля (Resources/Ships/Poseidon): нос к +Z, длина 220 м,
     ///    огни на материале Alien_Glow (AlienShip перекрашивает его по фазам), корпус — тёмный металл;
-    ///  • Admiral Gorshkov → префаб фрегата в реальном масштабе (135 м) с текстурой;
     ///  • Simple Warships → материалы переведены на URP (иначе розовые).
+    /// Корабли флота (Admiral Gorshkov, Simple Warships и скачанные модели) собирает FleetBuilder.
     /// Меню: «Морской бой → Настроить остальные модели».
     /// </summary>
     public static class ExtraModelsBuilder
@@ -21,11 +21,6 @@ namespace MorskoyBoy.EditorTools
         public const string PoseidonPrefab = "Assets/MorskoyBoy/Resources/Ships/Poseidon.prefab";
         const float PoseidonLength = 220f;
 
-        const string GorshkovObj = "Assets/MorskoyBoy/Models/AdmiralGorshkov/AdmiralGorshkov.obj";
-        const string GorshkovDir = "Assets/MorskoyBoy/Models/AdmiralGorshkov";
-        const string GorshkovPrefab = "Assets/MorskoyBoy/Models/AdmiralGorshkov/AdmiralGorshkov.prefab";
-        const float GorshkovLength = 135f;
-
         static readonly string[] PoseidonGlow = { "light", "light1", "light2", "light3", "porta" };
 
         [MenuItem("Морской бой/Настроить остальные модели")]
@@ -33,7 +28,7 @@ namespace MorskoyBoy.EditorTools
 
         public static string Build()
         {
-            return BuildPoseidon() + "\n" + BuildGorshkov() + "\n" + FixSimpleWarships();
+            return BuildPoseidon() + "\n" + FixSimpleWarships();
         }
 
         static Material Mat(string path, string shader)
@@ -101,40 +96,6 @@ namespace MorskoyBoy.EditorTools
 
                 PrefabUtility.SaveAsPrefabAsset(root, PoseidonPrefab);
                 return "Poseidon: " + PoseidonPrefab + " size=" + b.size.ToString("F0");
-            }
-            finally { EditorSceneManager.ClosePreviewScene(scene); }
-        }
-
-        static string BuildGorshkov()
-        {
-            var mat = Mat(GorshkovDir + "/AdmiralGorshkov.mat", "Universal Render Pipeline/Lit");
-            mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(GorshkovDir + "/AdmiralGorshkov.png"));
-            mat.SetColor("_BaseColor", Color.white);
-            mat.SetFloat("_Smoothness", 0.25f);
-            EditorUtility.SetDirty(mat);
-
-            var importer = (ModelImporter)AssetImporter.GetAtPath(GorshkovObj);
-            importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
-            foreach (var m in AssetDatabase.LoadAllAssetsAtPath(GorshkovObj))
-                if (m is Material) importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), m.name), mat);
-            importer.SaveAndReimport();
-
-            var src = AssetDatabase.LoadAssetAtPath<GameObject>(GorshkovObj);
-            var scene = EditorSceneManager.NewPreviewScene();
-            var root = new GameObject("AdmiralGorshkov");
-            SceneManager.MoveGameObjectToScene(root, scene);
-            try
-            {
-                var model = (GameObject)PrefabUtility.InstantiatePrefab(src, scene);
-                model.name = "Model";
-                model.transform.SetParent(root.transform, false);
-                Bounds b = WorldBounds(model);
-                model.transform.localScale = Vector3.one * (GorshkovLength / b.size.z);
-                b = WorldBounds(model);
-                model.transform.localPosition = new Vector3(-b.center.x, 0f, -b.center.z);
-                PrefabUtility.SaveAsPrefabAsset(root, GorshkovPrefab);
-                b = WorldBounds(root);
-                return "Gorshkov: " + GorshkovPrefab + " size=" + b.size.ToString("F0") + " minY=" + b.min.y.ToString("F1");
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }

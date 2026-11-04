@@ -11,18 +11,20 @@ namespace MorskoyBoy
         const int Segments = 72;
         const float Speed = 170f;
         const float MaxRadius = 2400f;
-        const float Damage = 60f;
+        public const float BaseDamage = 60f;
 
         LineRenderer line;
         Vector3 center;
         float radius = 60f;
+        float damage = BaseDamage;
         readonly HashSet<Ship> struck = new HashSet<Ship>();
 
-        public static void Spawn(Vector3 flatCenter, Color color)
+        public static void Spawn(Vector3 flatCenter, Color color, float damage)
         {
             var go = new GameObject("ShockRing");
             if (World.Root != null) go.transform.SetParent(World.Root, false);
             var ring = go.AddComponent<ShockRing>();
+            ring.damage = damage;
             ring.center = new Vector3(flatCenter.x, 0f, flatCenter.z);
             ring.line = go.AddComponent<LineRenderer>();
             ring.line.useWorldSpace = true;
@@ -65,7 +67,7 @@ namespace MorskoyBoy
                 bool player = s.isPlayer;
                 Vector3 localFrom = s.transform.InverseTransformDirection(toSource);
                 Vfx.Splash(s.transform.position, 40f);
-                s.ApplyDamage(Damage * factor, s.AimPosition, d.normalized, true);
+                s.ApplyDamage(damage * factor, s.AimPosition, d.normalized, true);
                 // Событие «Ударная волна»: один сильный удар по тангажу.
                 if (player && s.IsAlive) GameEvents.Raise(MotionEventType.Shockwave, localFrom, factor);
             }

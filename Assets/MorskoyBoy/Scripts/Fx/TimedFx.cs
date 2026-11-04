@@ -34,4 +34,18 @@ namespace MorskoyBoy
 
         void OnDestroy() { if (mat != null) Destroy(mat); }
     }
+
+    /// <summary>Заглушка пожара, пока не собраны эффекты: клубы дыма из примитивов.</summary>
+    public class SmokeTrail : MonoBehaviour
+    {
+        float timer;
+
+        void Update()
+        {
+            timer -= Time.deltaTime;
+            if (timer > 0f) return;
+            timer = 0.6f;
+            Vfx.Smoke(transform.position, 9f * transform.lossyScale.x);
+        }
+    }
 }

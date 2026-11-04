@@ -6,47 +6,57 @@ using UnityEngine;
 namespace MorskoyBoy
 {
     /// <summary>
-    /// Инопланетный корабль — единственный противник, по сути босс (раздел 7 GDD).
-    /// Парит низко над водой, медленно смещается вдоль линии флота, перед каждой атакой подаёт
-    /// читаемый сигнал (свечение + звук). Три атаки, три фазы по остатку прочности,
-    /// уязвимость во время зарядки луча.
+    /// Инопланетный корабль (раздел 7 GDD). Парит низко над водой, медленно смещается вдоль линии флота,
+    /// перед каждой атакой подаёт читаемый сигнал (свечение + звук), уязвим во время зарядки луча.
+    ///
+    /// Базовая версия («Вторжение» — их четверо): три фазы по остатку прочности — залп, луч, ударная волна.
+    /// Босс («Финальный босс»): в Balance.BossScale раз крупнее, прочнее и бьёт сильнее; четыре фазы и свои атаки —
+    /// веерный залп по всему флоту, двойной луч, бомбардировка помеченных зон, двойная ударная волна;
+    /// в четвёртой фазе («ярость») атакует почти без пауз.
     /// </summary>
     public class AlienShip : MonoBehaviour, IDamageable
     {
-        const float HoverHeight = 55f;
-        const float KeepRange = 850f;
+        const float BaseHover = 55f;
+        const float BaseKeepRange = 850f;
         const float IntroTime = 8f;
-        /// <summary>Модель Poseidon, собранная в редакторе: «Морской бой → Настроить остальные модели».</summary>
-        const string ModelResource = "Ships/Poseidon";
 
         static readonly Color[] PhaseColors =
         {
             new Color(0.2f, 0.9f, 1f, 1f),
             new Color(0.9f, 0.35f, 1f, 1f),
-            new Color(1f, 0.4f, 0.2f, 1f)
+            new Color(1f, 0.4f, 0.2f, 1f),
+            new Color(1f, 0.1f, 0.1f, 1f)     // ярость босса
         };
 
-        public float maxHp = 7000f;
-        public float hp = 7000f;
+        enum Attack { Volley, Beam, Shockwave, FanVolley, TwinBeam, Bombard, DoubleShockwave }
+
+        public float maxHp = 2500f;
+        public float hp = 2500f;
+        public bool boss;
+        public string displayName = "Пришелец";
 
         public int Phase { get; private set; }
+        public int PhaseCount { get { return boss ? 4 : 3; } }
         public bool Vulnerable { get; private set; }
         public bool IntroDone { get; private set; }
         public bool IsAlive { get; private set; }
         public string Status { get; private set; }
-        public Team Team { get { return Team.Alien; } }
+        public Team Team { get { return Team.Enemy; } }
         public Vector3 AimPosition { get { return transform.position; } }
         public float Hp01 { get { return Mathf.Clamp01(hp / maxHp); } }
+        public float MaxHp { get { return maxHp; } }
+        public string DisplayName { get { return displayName; } }
 
         public event Action<AlienShip> Destroyed;
 
         [SerializeField] Transform emitter;
-        [SerializeField] LineRenderer beam;
+        [SerializeField] LineRenderer beam, beam2;
         [Tooltip("Материал огней. В игре везде заменяется своим экземпляром, который перекрашивается по фазам.")]
         [SerializeField] Material glowSource;
         [Tooltip("У модели есть нос — она разворачивается к флоту, а не вращается диском.")]
         [SerializeField] bool shaped;
 
+        float size = 1f, damageScale = 1f, attackScale = 1f, hover = BaseHover, keepRange = BaseKeepRange;
         Material glowMat;
         AudioSource beamLoop;
         Vector3 flatPos;
@@ -56,36 +66,28 @@ namespace MorskoyBoy
         float glow, glowTarget, hitFlash;
         bool attacking, dying;
         float yaw;
-        int lastAttack = -1;
+        Attack lastAttack = Attack.Shockwave;
         float deathT, deathFxTimer;
 
-        /// <summary>
-        /// Сборка корабля для сцены (вызывается сборщиком сцены в редакторе). В сцене корабль стоит
-        /// на высоте парения носом к флоту — как после появления; в бою он поднимается из воды (Begin).
-        /// </summary>
-        public static AlienShip Create(Vector3 flatPosition)
+        /// <summary>Пришелец для боя: model — префаб из каталога кораблей, boss — финальный босс.</summary>
+        public static AlienShip Spawn(Vector3 flatPosition, GameObject model, string title, bool boss)
         {
-            var go = new GameObject("AlienShip");
+            var go = new GameObject(boss ? "AlienBoss" : "AlienShip");
             if (World.Root != null) go.transform.SetParent(World.Root, false);
             var alien = go.AddComponent<AlienShip>();
-            alien.Build();
-            go.transform.position = new Vector3(flatPosition.x, HoverHeight, flatPosition.z);
-            go.transform.rotation = Quaternion.Euler(0f, alien.shaped ? ThetaFromFleet(flatPosition) + 180f : 0f, 0f);
+            alien.boss = boss;
+            alien.displayName = title;
+            alien.Build(model);
+            go.transform.position = new Vector3(flatPosition.x, 0f, flatPosition.z);
+            if (boss) go.transform.localScale = Vector3.one * Balance.BossScale;
             return alien;
         }
 
-        static float ThetaFromFleet(Vector3 flatPos)
+        void Build(GameObject model)
         {
-            Vector3 fromFleet = flatPos - World.FleetCentroid();
-            return Mathf.Atan2(fromFleet.x, fromFleet.z) * Mathf.Rad2Deg;
-        }
-
-        void Build()
-        {
-            var model = Resources.Load<GameObject>(ModelResource);
             if (model != null)
             {
-                // Модель Poseidon: тёмный корпус, огни на материале Alien_Glow перекрашиваются по фазам.
+                // Модель из каталога: огни на материале Alien_Glow (если есть) перекрашиваются по фазам.
                 var inst = Vfx.InstantiateModel(model, transform);
                 inst.name = "Model";
                 foreach (var r in inst.GetComponentsInChildren<Renderer>())
@@ -93,6 +95,12 @@ namespace MorskoyBoy
                         if (m != null && m.name == "Alien_Glow") glowSource = m;
                 if (glowSource == null) glowSource = Vfx.UnlitInstance(PhaseColors[0]);
                 Transform point = inst.transform.Find("Emitter");
+                if (point == null)
+                {
+                    point = new GameObject("Emitter").transform;
+                    point.SetParent(inst.transform, false);
+                    point.localPosition = new Vector3(0f, -20f, 0f);
+                }
                 var em = Vfx.Prim(PrimitiveType.Sphere, "EmitterGlow", point, Vector3.zero, new Vector3(22f, 22f, 22f), glowSource);
                 emitter = em.transform;
                 shaped = true;
@@ -109,20 +117,37 @@ namespace MorskoyBoy
                 emitter = em.transform;
             }
 
-            var beamGo = new GameObject("Beam");
-            beamGo.transform.SetParent(transform, false);
-            beam = beamGo.AddComponent<LineRenderer>();
-            beam.useWorldSpace = true;
-            beam.positionCount = 2;
-            beam.startWidth = 8f;
-            beam.endWidth = 16f;
-            beam.sharedMaterial = Vfx.Unlit(Color.white);
-            beam.enabled = false;
+            beam = MakeBeam("Beam");
+            if (boss) beam2 = MakeBeam("Beam2");
         }
 
-        void Awake()
+        LineRenderer MakeBeam(string name)
         {
-            maxHp = Balance.AlienHp;
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var line = go.AddComponent<LineRenderer>();
+            line.useWorldSpace = true;
+            line.positionCount = 2;
+            float w = boss ? 2f : 1f;
+            line.startWidth = 8f * w;
+            line.endWidth = 16f * w;
+            line.sharedMaterial = Vfx.Unlit(Color.white);
+            line.enabled = false;
+            return line;
+        }
+
+        /// <summary>
+        /// Начало боя: прочность и сила по режиму, корабль поднимается из воды там, где поставлен, носом к флоту.
+        /// Вызывать после того, как флот расставлен.
+        /// </summary>
+        public void Begin(float damageMultiplier, float attackIntervalMultiplier)
+        {
+            size = boss ? Balance.BossScale : 1f;
+            damageScale = damageMultiplier;
+            attackScale = attackIntervalMultiplier;
+            hover = BaseHover * (boss ? 1.8f : 1f);
+            keepRange = BaseKeepRange * (boss ? 1.3f : 1f);
+            maxHp = boss ? Balance.BossHp : Balance.AlienHp;
             hp = maxHp;
             IsAlive = true;
             Phase = 1;
@@ -136,15 +161,11 @@ namespace MorskoyBoy
                     if (mats[i] != null && mats[i] == glowSource) mats[i] = glowMat;
                 r.sharedMaterials = mats;
             }
-            if (beam != null) beam.enabled = false;
-        }
 
-        /// <summary>Начало боя: корабль поднимается из воды там, где стоит в сцене, носом к флоту.</summary>
-        public void Begin()
-        {
             flatPos = new Vector3(transform.position.x, 0f, transform.position.z);
-            height = -45f;
-            theta0 = ThetaFromFleet(flatPos);
+            height = -45f * size;
+            Vector3 fromFleet = flatPos - World.FleetCentroid();
+            theta0 = Mathf.Atan2(fromFleet.x, fromFleet.z) * Mathf.Rad2Deg;
             yaw = shaped ? theta0 + 180f : 0f;
             transform.position = new Vector3(flatPos.x, height, flatPos.z);
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
@@ -165,8 +186,15 @@ namespace MorskoyBoy
             if (hp <= 0f) Die();
         }
 
+        int PhaseFor(float hp01)
+        {
+            if (boss) return hp01 > 0.75f ? 1 : (hp01 > 0.5f ? 2 : (hp01 > 0.25f ? 3 : 4));
+            return hp01 > 0.66f ? 1 : (hp01 > 0.33f ? 2 : 3);
+        }
+
         void Update()
         {
+            if (!IsAlive && !dying) return;   // ещё не начал бой
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
             age += dt;
@@ -181,7 +209,7 @@ namespace MorskoyBoy
             if (!IntroDone)
             {
                 introT += dt;
-                height = Mathf.Lerp(-45f, HoverHeight, Mathf.SmoothStep(0f, 1f, introT / IntroTime));
+                height = Mathf.Lerp(-45f * size, hover, Mathf.SmoothStep(0f, 1f, introT / IntroTime));
                 if (introT >= IntroTime)
                 {
                     IntroDone = true;
@@ -192,9 +220,9 @@ namespace MorskoyBoy
             {
                 // --- медленно смещается вдоль линии флота и держит дистанцию ---
                 float theta = (theta0 + 35f * Mathf.Sin(age * 2f * Mathf.PI / 70f)) * Mathf.Deg2Rad;
-                Vector3 desired = World.FleetCentroid() + new Vector3(Mathf.Sin(theta), 0f, Mathf.Cos(theta)) * KeepRange;
+                Vector3 desired = World.FleetCentroid() + new Vector3(Mathf.Sin(theta), 0f, Mathf.Cos(theta)) * keepRange;
                 flatPos = Vector3.MoveTowards(flatPos, desired, 12f * dt);
-                height = HoverHeight + Mathf.Sin(age * 0.6f) * 3f;
+                height = hover + Mathf.Sin(age * 0.6f) * 3f * size;
             }
             transform.position = new Vector3(flatPos.x, height, flatPos.z);
             if (shaped)
@@ -208,11 +236,11 @@ namespace MorskoyBoy
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
             // --- фазы по остатку прочности ---
-            int p = Hp01 > 0.66f ? 1 : (Hp01 > 0.33f ? 2 : 3);
+            int p = PhaseFor(Hp01);
             if (p != Phase)
             {
                 Phase = p;
-                Vfx.Flash(transform.position, 300f, PhaseColors[p - 1]);
+                Vfx.Flash(transform.position, 300f * size, PhaseColors[p - 1]);
                 Sfx.PlayAt(Sfx.BigExplosion, transform.position, 0.7f);
             }
 
@@ -237,28 +265,50 @@ namespace MorskoyBoy
         IEnumerator AttackRoutine()
         {
             attacking = true;
-            int kind = PickAttack();
+            Attack kind = PickAttack();
             lastAttack = kind;
-            if (kind == 0) yield return StartCoroutine(Volley());
-            else if (kind == 1) yield return StartCoroutine(BeamAttack());
-            else yield return StartCoroutine(ShockwaveAttack());
+            switch (kind)
+            {
+                case Attack.Volley: yield return StartCoroutine(Volley()); break;
+                case Attack.Beam: yield return StartCoroutine(BeamAttack(false)); break;
+                case Attack.Shockwave: yield return StartCoroutine(ShockwaveAttack(1)); break;
+                case Attack.FanVolley: yield return StartCoroutine(FanVolley()); break;
+                case Attack.TwinBeam: yield return StartCoroutine(BeamAttack(true)); break;
+                case Attack.Bombard: yield return StartCoroutine(Bombard()); break;
+                case Attack.DoubleShockwave: yield return StartCoroutine(ShockwaveAttack(2)); break;
+            }
 
             glowTarget = 0f;
             Status = "";
-            // В каждой следующей фазе атаки идут чаще.
-            float pause = Phase == 1 ? 6f : (Phase == 2 ? 5f : 4f);
-            attackTimer = pause * Balance.AttackIntervalScale;
+            // В каждой следующей фазе атаки идут чаще; в «ярости» босс почти не делает пауз.
+            float pause = boss
+                ? (Phase == 1 ? 5f : (Phase == 2 ? 4f : (Phase == 3 ? 3.5f : 2.2f)))
+                : (Phase == 1 ? 6f : (Phase == 2 ? 5f : 4f));
+            attackTimer = pause * attackScale * Balance.AttackIntervalScale;
             attacking = false;
         }
 
-        int PickAttack()
+        Attack PickAttack()
         {
-            // Фаза 1 — только залп; фаза 2 добавляет луч; фаза 3 — ударную волну.
-            if (Phase == 1) return 0;
-            int kinds = Phase == 2 ? 2 : 3;
-            int kind = UnityEngine.Random.Range(0, kinds);
-            if (kind == lastAttack) kind = (kind + 1) % kinds;
-            return kind;
+            Attack[] options;
+            if (boss)
+            {
+                // Босс: фаза 1 — веерный залп; 2 — двойной луч; 3 — бомбардировка; 4 — двойная волна.
+                if (Phase == 1) options = new[] { Attack.FanVolley, Attack.Volley };
+                else if (Phase == 2) options = new[] { Attack.FanVolley, Attack.TwinBeam };
+                else if (Phase == 3) options = new[] { Attack.FanVolley, Attack.TwinBeam, Attack.Bombard };
+                else options = new[] { Attack.TwinBeam, Attack.Bombard, Attack.DoubleShockwave, Attack.FanVolley };
+            }
+            else
+            {
+                // Базовый: фаза 1 — только залп; фаза 2 добавляет луч; фаза 3 — ударную волну.
+                if (Phase == 1) options = new[] { Attack.Volley };
+                else if (Phase == 2) options = new[] { Attack.Volley, Attack.Beam };
+                else options = new[] { Attack.Volley, Attack.Beam, Attack.Shockwave };
+            }
+            int i = UnityEngine.Random.Range(0, options.Length);
+            if (options.Length > 1 && options[i] == lastAttack) i = (i + 1) % options.Length;
+            return options[i];
         }
 
         Ship PickTarget()
@@ -272,6 +322,19 @@ namespace MorskoyBoy
             return playerOk ? player : null;
         }
 
+        /// <summary>Сгусток по кораблю с половинным упреждением: манёвр за время полёта уводит из-под удара.</summary>
+        void Bolt(Ship target, float damage, float spread)
+        {
+            const float boltSpeed = 90f;
+            Vector3 from = emitter.position;
+            Vector3 tp = target.AimPosition;
+            Vector3 flat = tp - from; flat.y = 0f;
+            float flight = flat.magnitude / boltSpeed;
+            Vector3 lead = target.transform.forward * target.motor.speed * flight * 0.5f;
+            Vector2 r = UnityEngine.Random.insideUnitCircle * spread;
+            Projectile.Spawn(Team.Enemy, from, tp + lead + new Vector3(r.x, 0f, r.y), boltSpeed, 0.4f, damage, 6f * Mathf.Sqrt(size), PhaseColors[Phase - 1]);
+        }
+
         /// <summary>Залп сгустков: несколько медленных светящихся снарядов по одному кораблю. Уйти — сменить курс или ход.</summary>
         IEnumerator Volley()
         {
@@ -281,96 +344,152 @@ namespace MorskoyBoy
             yield return new WaitForSeconds(1.5f);
 
             Ship target = PickTarget();
-            const float boltSpeed = 90f;
             for (int i = 0; i < 5; i++)
             {
                 if (target == null || !target.IsAlive) target = PickTarget();
                 if (target == null) break;
-
-                Vector3 from = emitter.position;
-                Vector3 tp = target.AimPosition;
-                Vector3 flat = tp - from; flat.y = 0f;
-                float flight = flat.magnitude / boltSpeed;
-                // Половинное упреждение: манёвр за время полёта уводит корабль из-под удара.
-                Vector3 lead = target.transform.forward * target.motor.speed * flight * 0.5f;
-                Vector2 r = UnityEngine.Random.insideUnitCircle * 28f;
-                Projectile.Spawn(Team.Alien, from, tp + lead + new Vector3(r.x, 0f, r.y), boltSpeed, 0.4f, 30f, 6f, PhaseColors[Phase - 1]);
-                Vfx.Flash(from, 40f, PhaseColors[Phase - 1]);
+                Bolt(target, 30f * damageScale, 28f);
+                Vfx.Flash(emitter.position, 40f * size, PhaseColors[Phase - 1]);
                 yield return new WaitForSeconds(0.25f);
             }
         }
 
-        /// <summary>Луч: зарядка (враг уязвим), затем луч ведёт по воде поперёк строя. Уйти — выйти с линии луча.</summary>
-        IEnumerator BeamAttack()
+        /// <summary>Босс: веерный залп — три волны сгустков сразу по всем кораблям флота.</summary>
+        IEnumerator FanVolley()
         {
-            Status = "ЗАРЯДКА ЛУЧА — УЯЗВИМ";
+            Status = "ВЕЕРНЫЙ ЗАЛП";
+            glowTarget = 1f;
+            Sfx.PlayAt(Sfx.Charge, transform.position, 0.8f);
+            yield return new WaitForSeconds(1.2f);
+
+            for (int wave = 0; wave < 3; wave++)
+            {
+                for (int i = 0; i < World.Fleet.Count; i++)
+                {
+                    Ship s = World.Fleet[i];
+                    if (s != null && s.IsAlive) Bolt(s, 22f * damageScale, 40f);
+                }
+                Vfx.Flash(emitter.position, 60f * size, PhaseColors[Phase - 1]);
+                yield return new WaitForSeconds(0.6f);
+            }
+        }
+
+        /// <summary>
+        /// Луч: зарядка (враг уязвим), затем луч ведёт по воде поперёк строя. Уйти — выйти с линии луча.
+        /// Двойной луч босса: два луча идут навстречу друг другу по двум целям.
+        /// </summary>
+        IEnumerator BeamAttack(bool twin)
+        {
+            Status = twin ? "ЗАРЯДКА ДВОЙНОГО ЛУЧА — УЯЗВИМ" : "ЗАРЯДКА ЛУЧА — УЯЗВИМ";
             Vulnerable = true;
             glowTarget = 1f;
             Sfx.PlayAt(Sfx.Charge, transform.position, 0.8f);
 
-            Ship target = PickTarget();
-            Vector3 targetPos = target != null ? target.transform.position : World.FleetCentroid();
-            targetPos.y = 0f;
-            Vector3 toTarget = targetPos - flatPos; toTarget.y = 0f;
-            Vector3 across = Vector3.Cross(Vector3.up, toTarget.normalized);
-            if (UnityEngine.Random.value < 0.5f) across = -across;
-            Vector3 a = targetPos - across * 380f;
-            Vector3 b = targetPos + across * 380f;
+            Ship first = PickTarget();
+            Ship second = twin ? World.RandomAlive(first) : null;
+            Vector3 a1, b1, a2 = Vector3.zero, b2 = Vector3.zero;
+            SweepLine(first, false, out a1, out b1);
+            if (twin) SweepLine(second != null ? second : first, true, out a2, out b2);
 
             yield return new WaitForSeconds(3f);
 
             Vulnerable = false;
-            Status = "ЛУЧ";
-            beam.enabled = true;
+            Status = twin ? "ДВОЙНОЙ ЛУЧ" : "ЛУЧ";
             beamLoop = Sfx.Loop(Sfx.Beam, transform, 0.8f, true);
-
             const float duration = 5.4f;
-            float t = 0f, steam = 0f;
-            while (t < duration)
+            StartCoroutine(Sweep(beam, a1, b1, duration));
+            if (twin) StartCoroutine(Sweep(beam2, a2, b2, duration));
+            yield return new WaitForSeconds(duration);
+            StopBeam();
+        }
+
+        void SweepLine(Ship target, bool reverse, out Vector3 a, out Vector3 b)
+        {
+            Vector3 targetPos = target != null ? target.transform.position : World.FleetCentroid();
+            targetPos.y = 0f;
+            Vector3 toTarget = targetPos - flatPos; toTarget.y = 0f;
+            Vector3 across = Vector3.Cross(Vector3.up, toTarget.normalized);
+            if (UnityEngine.Random.value < 0.5f != reverse) across = -across;
+            a = targetPos - across * 380f;
+            b = targetPos + across * 380f;
+        }
+
+        IEnumerator Sweep(LineRenderer line, Vector3 a, Vector3 b, float duration)
+        {
+            line.enabled = true;
+            float t = 0f, steam = 0f, reach = 50f * Mathf.Sqrt(size);
+            while (t < duration && IsAlive)
             {
                 float dt = Time.deltaTime;
                 t += dt;
                 Vector3 p = Vector3.Lerp(a, b, t / duration);
                 Vector3 origin = emitter.position;
-                beam.SetPosition(0, origin);
-                beam.SetPosition(1, p);
+                line.SetPosition(0, origin);
+                line.SetPosition(1, p);
 
                 steam -= dt;
-                if (steam <= 0f) { steam = 0.12f; Vfx.Splash(p, 14f); }
+                if (steam <= 0f) { steam = 0.12f; Vfx.Splash(p, 14f * Mathf.Sqrt(size)); }
 
                 for (int i = 0; i < World.Fleet.Count; i++)
                 {
                     Ship s = World.Fleet[i];
                     if (s == null || !s.IsAlive) continue;
                     Vector3 d = s.transform.position - p; d.y = 0f;
-                    if (d.magnitude > 50f) continue;
-                    s.ApplyDamage(100f * dt, s.AimPosition, (p - origin).normalized, true);
+                    if (d.magnitude > reach) continue;
+                    s.ApplyDamage(100f * damageScale * dt, s.AimPosition, (p - origin).normalized, true);
                     // Событие «Луч на корабле»: длинная тряска, пока луч держится.
                     if (s.isPlayer && s.IsAlive)
                         GameEvents.Raise(MotionEventType.BeamContact, s.transform.InverseTransformDirection(flatPos - s.transform.position), 1f);
                 }
                 yield return null;
             }
-            StopBeam();
+            line.enabled = false;
         }
 
         void StopBeam()
         {
             if (beam != null) beam.enabled = false;
+            if (beam2 != null) beam2.enabled = false;
             if (beamLoop != null) { Destroy(beamLoop.gameObject); beamLoop = null; }
         }
 
-        /// <summary>Ударная волна: вспышка под корпусом, кольцо по воде. Уйти нельзя — только встретить носом.</summary>
-        IEnumerator ShockwaveAttack()
+        /// <summary>
+        /// Ударная волна: вспышка под корпусом, кольцо по воде. Уйти нельзя — только встретить носом.
+        /// У босса — две волны подряд.
+        /// </summary>
+        IEnumerator ShockwaveAttack(int rings)
         {
-            Status = "УДАРНАЯ ВОЛНА";
+            Status = rings > 1 ? "ДВОЙНАЯ УДАРНАЯ ВОЛНА" : "УДАРНАЯ ВОЛНА";
             glowTarget = 1f;
             Sfx.PlayAt(Sfx.Charge, transform.position, 0.8f);
             yield return new WaitForSeconds(2f);
 
-            Vfx.Flash(emitter.position, 160f, Color.white);
-            Sfx.PlayAt(Sfx.BigExplosion, transform.position, 0.9f);
-            ShockRing.Spawn(flatPos, PhaseColors[Phase - 1]);
+            for (int i = 0; i < rings; i++)
+            {
+                if (i > 0) yield return new WaitForSeconds(1.8f);
+                Vfx.Flash(emitter.position, 160f * size, Color.white);
+                Sfx.PlayAt(Sfx.BigExplosion, transform.position, 0.9f);
+                ShockRing.Spawn(flatPos, PhaseColors[Phase - 1], ShockRing.BaseDamage * damageScale);
+            }
+        }
+
+        /// <summary>Босс: бомбардировка — метки на воде там, где корабли будут через 3,5 с; затем удар сверху.</summary>
+        IEnumerator Bombard()
+        {
+            Status = "БОМБАРДИРОВКА — СМЕНИТЕ КУРС";
+            glowTarget = 1f;
+            Sfx.PlayAt(Sfx.Charge, transform.position, 0.8f);
+            yield return new WaitForSeconds(1f);
+
+            const float delay = 3.5f;
+            for (int i = 0; i < World.Fleet.Count; i++)
+            {
+                Ship s = World.Fleet[i];
+                if (s == null || !s.IsAlive) continue;
+                Vector3 predicted = s.transform.position + s.transform.forward * s.motor.speed * delay;
+                BombardMarker.Spawn(predicted, 70f, delay, 90f * damageScale, PhaseColors[Phase - 1]);
+            }
+            yield return new WaitForSeconds(delay);
         }
 
         // ---------- гибель ----------
@@ -395,8 +514,8 @@ namespace MorskoyBoy
             if (deathFxTimer <= 0f && deathT < 5f)
             {
                 deathFxTimer = 0.3f;
-                Vector3 p = transform.position + new Vector3(UnityEngine.Random.Range(-90f, 90f), UnityEngine.Random.Range(-10f, 20f), UnityEngine.Random.Range(-90f, 90f));
-                Vfx.Explosion(p, 50f);
+                Vector3 p = transform.position + new Vector3(UnityEngine.Random.Range(-90f, 90f), UnityEngine.Random.Range(-10f, 20f), UnityEngine.Random.Range(-90f, 90f)) * size;
+                Vfx.Explosion(p, 50f * size);
                 Sfx.PlayAt(Sfx.Hit, p, 0.6f);
             }
 
@@ -408,10 +527,10 @@ namespace MorskoyBoy
             c.a = 1f;
             glowMat.color = c;
 
-            if (height < -30f && deathT < 100f)
+            if (height < -30f * size && deathT < 100f)
             {
                 deathT = 100f;
-                Vfx.Explosion(new Vector3(flatPos.x, 10f, flatPos.z), 320f);
+                Vfx.Explosion(new Vector3(flatPos.x, 10f, flatPos.z), 320f * size);
                 Sfx.PlayAt(Sfx.BigExplosion, transform.position, 1f);
                 // Событие «Взрыв врага»: короткий толчок от ударной волны.
                 var player = World.PlayerShip;

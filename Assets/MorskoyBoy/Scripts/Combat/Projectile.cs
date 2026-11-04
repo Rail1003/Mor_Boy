@@ -9,6 +9,7 @@ namespace MorskoyBoy
     public class Projectile : MonoBehaviour
     {
         Team team;
+        bool bolt;   // крупный медленный сгусток пришельца, а не снаряд
         float damage;
         float gravity;
         float life;
@@ -20,6 +21,7 @@ namespace MorskoyBoy
             var go = Vfx.Prim(PrimitiveType.Sphere, "Projectile", World.Root, from, Vector3.one * size, Vfx.Unlit(color));
             var p = go.AddComponent<Projectile>();
             p.team = team;
+            p.bolt = size > 3f;
             p.damage = damage;
             p.gravity = gravity;
 
@@ -29,7 +31,7 @@ namespace MorskoyBoy
             p.vel = (target - from) / flightTime + Vector3.up * (0.5f * gravity * flightTime);
 
             var trail = go.AddComponent<TrailRenderer>();
-            trail.time = team == Team.Alien ? 1.2f : 0.5f;
+            trail.time = p.bolt ? 1.2f : 0.5f;
             trail.startWidth = size;
             trail.endWidth = 0f;
             trail.sharedMaterial = Vfx.Unlit(Color.white);
@@ -79,17 +81,17 @@ namespace MorskoyBoy
 
         void OnSplash(Vector3 pos)
         {
-            Vfx.Splash(pos, team == Team.Alien ? 22f : 10f);
+            Vfx.Splash(pos, bolt ? 22f : 10f);
 
             var player = World.PlayerShip;
             if (player == null || !player.IsAlive) return;
             Vector3 to = pos - player.transform.position;
             to.y = 0f;
             float d = to.magnitude;
-            if (d < 500f) Sfx.PlayAt(Sfx.Splash, pos, 0.6f);
+            if (d < 500f) Sfx.PlaySplash(pos, 0.6f);
 
             // Событие «Близкий промах врага»: слабый толчок со стороны всплеска.
-            if (team == Team.Alien && d < 90f)
+            if (team == Team.Enemy && d < 90f)
                 GameEvents.Raise(MotionEventType.NearMiss, player.transform.InverseTransformDirection(to), 1f - d / 90f);
         }
     }

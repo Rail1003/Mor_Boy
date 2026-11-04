@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60a3f9145f1167946adec5f9673669e3, type: 3}
+  m_Name: ShipCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::MorskoyBoy.ShipCatalog
+  earth:
+  - title: "\u0410\u0434\u043C\u0438\u0440\u0430\u043B \u0413\u043E\u0440\u0448\u043A\u043E\u0432"
+    prefab: {fileID: 7823451496305404883, guid: 6accb25ec787e9b4c8d180d74b561f6a, type: 3}
+  - title: "\u0410\u0440\u043B\u0438 \u0411\u0451\u0440\u043A"
+    prefab: {fileID: 7815107525413129711, guid: 9f3e2c74e4c62f84ea3be22c11f4ab31, type: 3}
+  - title: "\u041A\u0438\u0440\u043E\u0432"
+    prefab: {fileID: 5231503174979854512, guid: a085b7ac21a592f4b8b67c45dc87befb, type: 3}
+  - title: "\u041A\u043E\u0442\u043E\u0440"
+    prefab: {fileID: 7339412696803072470, guid: d96b0027619dfdf438126086759c4a32, type: 3}
+  - title: "\u0420\u0438\u0448\u0435\u043B\u044C\u0451"
+    prefab: {fileID: 8340595582318163158, guid: 67ecb1f0367561b40865d6480c7ad423, type: 3}
+  - title: "\u041B\u0438\u043D\u043A\u043E\u0440"
+    prefab: {fileID: 131409180646066851, guid: 8395d835dca371345854485604b73702, type: 3}
+  - title: "\u041A\u043E\u0440\u0432\u0435\u0442"
+    prefab: {fileID: 5546721549072091199, guid: f4bdcb2e28e0cbe41b68ed53e599a679, type: 3}
+  - title: "\u041A\u0440\u0435\u0439\u0441\u0435\u0440"
+    prefab: {fileID: 2838647396721227016, guid: af3626c91c4f4e84e8225bb5656d4816, type: 3}
+  - title: "\u042D\u0441\u043C\u0438\u043D\u0435\u0446"
+    prefab: {fileID: 7620675785462198647, guid: b7c089af48b75a540bdb015ad9f32832, type: 3}
+  - title: "\u0424\u0440\u0435\u0433\u0430\u0442"
+    prefab: {fileID: 8409165250783171917, guid: 698398641b8979a42b0d4cd178eedbfe, type: 3}
+  - title: "\u0422\u0438\u043A\u043E\u043D\u0434\u0435\u0440\u043E\u0433\u0430"
+    prefab: {fileID: 4164554624299604793, guid: bfcb25b956066fa40bb7eafdd60e0762, type: 3}
+  aliens:
+  - title: "\u041F\u043E\u0441\u0435\u0439\u0434\u043E\u043D"
+    prefab: {fileID: 6906341925435884125, guid: 157c951c4fa49b2468725ff6512290b2, type: 3}
+  - title: Bob
+    prefab: {fileID: 4359407824753455192, guid: e20d33ee30a0b134a9b4db42a1c0997e, type: 3}
+  - title: Challenger
+    prefab: {fileID: 6950753319246229111, guid: f59bc6210bf7f3b4fa8a42fa1ed95220, type: 3}
+  - title: Dispatcher
+    prefab: {fileID: 7207911164243412376, guid: 35b0d55858d9df0468f935f3ebc06e64, type: 3}
+  - title: Executioner
+    prefab: {fileID: 3415359008746017599, guid: e188a21f2595eb440b88ad668836f755, type: 3}
+  - title: Imperial
+    prefab: {fileID: 6344271729000808815, guid: 03eb057511658b54dacf294ff58db14d, type: 3}
+  - title: Insurgent
+    prefab: {fileID: 3778581772549517712, guid: 7f6721127d435af4a83e9a23cd961d8e, type: 3}
+  - title: Omen
+    prefab: {fileID: 7230465962449113402, guid: 9b660dff8c07ac341bedf072e9d1849e, type: 3}
+  - title: Pancake
+    prefab: {fileID: 423643892952581525, guid: 094498953e1ecf64eb7b284f18de597c, type: 3}
+  - title: Spitfire
+    prefab: {fileID: 5744625343017085462, guid: df559e0be6c56594485d4c8d69be11a6, type: 3}
+  - title: Striker
+    prefab: {fileID: 2008491414626440072, guid: d5b9dbe0c7506f84681a9eb8718d5525, type: 3}
+  - title: Zenith
+    prefab: {fileID: 8552765296261151519, guid: 90b25766928951343bfc45ba318c3a00, type: 3}

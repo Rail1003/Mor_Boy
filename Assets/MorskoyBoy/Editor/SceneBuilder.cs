@@ -9,8 +9,8 @@ namespace MorskoyBoy.EditorTools
 {
     /// <summary>
     /// Сборка сцены боя из кода. Запускается один раз — или снова, чтобы начать с чистого листа.
-    /// Дальше сцена правится прямо в редакторе: корабли, мостик, свет, материалы, настройки компонентов.
-    /// Игра сама ничего не строит и берёт всё из сцены (см. GameManager).
+    /// Дальше сцена правится прямо в редакторе: точки расстановки, мостик, свет, материалы, настройки компонентов.
+    /// Корабли боя случайные (каталог кораблей) и появляются во время игры в точках расстановки (см. GameManager).
     ///
     /// Материалы и меши, которые строители создают кодом, сохраняются ассетами в Generated — их тоже
     /// можно править. Пересборка затирает и сцену, и Generated.
@@ -19,10 +19,14 @@ namespace MorskoyBoy.EditorTools
     {
         public const string ScenePath = "Assets/MorskoyBoy/Scenes/Battle.unity";
         const string GeneratedPath = "Assets/MorskoyBoy/Generated";
+        const string CrosshairPath = "Assets/ThirdParty/Kenney/CrosshairPack/Glow/crosshair-007.png";
 
-        // Расстановка в начале боя: игрок в центре, союзники уступом по бокам, враг напротив.
-        static readonly float[] AllyOffsets = { -300f, 300f, -600f, 600f, -900f, 900f };
-        static readonly Vector3 AlienStart = new Vector3(0f, 0f, 900f);
+        // Расстановка в начале боя: игрок в центре, союзники уступом по бокам; противник напротив —
+        // босс, четыре пришельца дугой или вражеская эскадра строем фронта носом к флоту.
+        static readonly Vector3[] AllyPositions = { new Vector3(-300f, 0f, -40f), new Vector3(300f, 0f, -80f), new Vector3(-600f, 0f, -120f) };
+        static readonly Vector3 BossPosition = new Vector3(0f, 0f, 1100f);
+        static readonly Vector3[] AlienPositions = { new Vector3(-500f, 0f, 950f), new Vector3(-170f, 0f, 1050f), new Vector3(170f, 0f, 1050f), new Vector3(500f, 0f, 950f) };
+        static readonly Vector3[] EnemyPositions = { new Vector3(-450f, 0f, 1500f), new Vector3(-150f, 0f, 1550f), new Vector3(150f, 0f, 1550f), new Vector3(450f, 0f, 1500f) };
 
         public static void Build()
         {
@@ -49,21 +53,23 @@ namespace MorskoyBoy.EditorTools
             gm.sea = SeaSurface.Create(null);
             gm.sea.follow = gm.rig.transform;
 
-            // --- флот: корабль игрока с мостиком и союзники ---
-            Transform fleet = new GameObject("Fleet").transform;
-            gm.playerShip = PlaceShip(fleet, 0, Vector3.zero);
+            // --- мостик: в игре переезжает на корабль игрока; здесь стоит на высоте рубки над его точкой ---
             gm.bridge = Bridge.Build();
-            gm.bridge.transform.SetParent(gm.playerShip.bridgeAnchor, false);
-            gm.playerShip.SetPlayer(true);
+            gm.bridge.transform.position = new Vector3(0f, 20f, 0f);
             gm.rig.Follow(gm.bridge.headAnchor);
 
-            int allyCount = Mathf.Min(Balance.AllyCount, AllyOffsets.Length);
-            gm.allies = new Ship[allyCount];
-            for (int i = 0; i < allyCount; i++)
-                gm.allies[i] = PlaceShip(fleet, i + 1, new Vector3(AllyOffsets[i], 0f, -40f * (i + 1)));
-
-            // --- враг ---
-            gm.alien = AlienShip.Create(AlienStart);
+            // --- точки расстановки и каталог кораблей ---
+            CatalogBuilder.Refresh();
+            gm.catalog = CatalogBuilder.Load();
+            Transform slots = new GameObject("Slots").transform;
+            gm.playerSlot = Slot(slots, "Player", SlotKind.Player, Vector3.zero, 0f);
+            gm.allySlots = new ShipSlot[AllyPositions.Length];
+            for (int i = 0; i < AllyPositions.Length; i++) gm.allySlots[i] = Slot(slots, "Ally" + (i + 1), SlotKind.Ally, AllyPositions[i], 0f);
+            gm.bossSlot = Slot(slots, "Boss", SlotKind.Boss, BossPosition, 180f);
+            gm.alienSlots = new ShipSlot[AlienPositions.Length];
+            for (int i = 0; i < AlienPositions.Length; i++) gm.alienSlots[i] = Slot(slots, "Alien" + (i + 1), SlotKind.Alien, AlienPositions[i], 180f);
+            gm.enemySlots = new ShipSlot[EnemyPositions.Length];
+            for (int i = 0; i < EnemyPositions.Length; i++) gm.enemySlots[i] = Slot(slots, "Enemy" + (i + 1), SlotKind.Enemy, EnemyPositions[i], 180f);
 
             BuildAim(gm);
             SaveGenerated(scene);
@@ -81,12 +87,15 @@ namespace MorskoyBoy.EditorTools
             Debug.Log("Морской бой: сцена собрана — " + ScenePath + ". Её можно править прямо в редакторе; нажмите Play.");
         }
 
-        static Ship PlaceShip(Transform parent, int index, Vector3 pos)
+        static ShipSlot Slot(Transform parent, string name, SlotKind kind, Vector3 pos, float heading)
         {
-            Ship s = ShipBuilder.Build(ShipBuilder.Names[index % ShipBuilder.Names.Length]);
-            s.transform.SetParent(parent, false);
-            s.motor.Place(pos, 0f);
-            return s;
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.Euler(0f, heading, 0f);
+            var slot = go.AddComponent<ShipSlot>();
+            slot.kind = kind;
+            return slot;
         }
 
         /// <summary>Сумерки над открытым морем: холодный свет, туман к горизонту (раздел 6 GDD, «Арена»).</summary>
@@ -129,11 +138,35 @@ namespace MorskoyBoy.EditorTools
             }
         }
 
-        /// <summary>Прицельная марка и тонкий луч от контроллера-указки; показывает их GameManager.</summary>
+        /// <summary>
+        /// Прицельная марка — перекрестие Kenney (Crosshair Pack, CC0) поверх всего, — и тонкий луч
+        /// от контроллера-указки; показывает их GameManager. Нет текстуры или шейдера — марка-шар.
+        /// </summary>
         static void BuildAim(GameManager gm)
         {
-            var reticleMat = Vfx.UnlitInstance(new Color(0.3f, 1f, 0.4f, 0.75f));
-            gm.reticle = Vfx.Prim(PrimitiveType.Sphere, "Reticle", gm.transform, Vector3.zero, Vector3.one, reticleMat).transform;
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(CrosshairPath);
+            var shader = Shader.Find("MorskoyBoy/Reticle");
+            if (tex != null && shader != null)
+            {
+                const string matPath = "Assets/MorskoyBoy/Fx/Materials/Reticle.mat";
+                EnsureFolder("Assets/MorskoyBoy/Fx/Materials");
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                if (mat == null)
+                {
+                    mat = new Material(shader);
+                    AssetDatabase.CreateAsset(mat, matPath);
+                }
+                mat.shader = shader;
+                mat.mainTexture = tex;
+                mat.color = new Color(0.3f, 1f, 0.4f, 0.9f);
+                EditorUtility.SetDirty(mat);
+                gm.reticle = Vfx.Prim(PrimitiveType.Quad, "Reticle", gm.transform, Vector3.zero, Vector3.one, mat).transform;
+            }
+            else
+            {
+                var reticleMat = Vfx.UnlitInstance(new Color(0.3f, 1f, 0.4f, 0.75f));
+                gm.reticle = Vfx.Prim(PrimitiveType.Sphere, "Reticle", gm.transform, Vector3.zero, Vector3.one, reticleMat).transform;
+            }
             gm.reticle.gameObject.SetActive(false);
 
             var lineGo = new GameObject("AimLine");

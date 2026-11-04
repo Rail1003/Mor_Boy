@@ -4,14 +4,36 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    public enum Team { Fleet, Alien }
+    /// <summary>Сторона: флот игрока или противник (пришельцы либо вражеская эскадра).</summary>
+    public enum Team { Fleet, Enemy }
 
-    /// <summary>Всё, во что можно попасть: корабли флота и инопланетный корабль.</summary>
+    /// <summary>Режимы боя из меню на мостике.</summary>
+    public enum GameMode { Boss, Invasion, Humans }
+
+    public static class GameModes
+    {
+        public static readonly GameMode[] All = { GameMode.Boss, GameMode.Invasion, GameMode.Humans };
+
+        public static string Title(GameMode mode)
+        {
+            switch (mode)
+            {
+                case GameMode.Boss: return "Финальный босс";
+                case GameMode.Invasion: return "Вторжение инопланетян";
+                default: return "Битва людей";
+            }
+        }
+    }
+
+    /// <summary>Всё, во что можно попасть: корабли флота, вражеские корабли и пришельцы.</summary>
     public interface IDamageable
     {
         Team Team { get; }
         bool IsAlive { get; }
         Vector3 AimPosition { get; }
+        float Hp01 { get; }
+        float MaxHp { get; }
+        string DisplayName { get; }
         /// <param name="amount">Урон.</param>
         /// <param name="worldPoint">Точка попадания.</param>
         /// <param name="fromDirection">Направление полёта снаряда (мировое).</param>
@@ -66,7 +88,7 @@ namespace MorskoyBoy
         static void ResetStatics() { Motion = null; }
     }
 
-    /// <summary>Настройки из меню (раздел 5 GDD): сила платформы, громкость, ведущая рука.</summary>
+    /// <summary>Настройки из меню (раздел 5 GDD): сила платформы, громкость, ведущая рука, режим и корабль игрока.</summary>
     public static class GameSettings
     {
         static readonly float[] StrengthSteps = { 0f, 0.5f, 0.75f, 1f, 1.25f };
@@ -75,12 +97,17 @@ namespace MorskoyBoy
         public static float PlatformStrength = 1f;
         public static float Volume = 0.75f;
         public static bool LeftHanded;
+        public static GameMode Mode = GameMode.Boss;
+        /// <summary>Префаб корабля игрока по имени; пусто — случайный.</summary>
+        public static string PlayerShip = "";
 
         public static void Load()
         {
             PlatformStrength = PlayerPrefs.GetFloat("mb_platform", 1f);
             Volume = PlayerPrefs.GetFloat("mb_volume", 0.75f);
             LeftHanded = PlayerPrefs.GetInt("mb_left", 0) == 1;
+            Mode = (GameMode)Mathf.Clamp(PlayerPrefs.GetInt("mb_mode", 0), 0, GameModes.All.Length - 1);
+            PlayerShip = PlayerPrefs.GetString("mb_ship", "");
             Apply();
         }
 
@@ -89,9 +116,13 @@ namespace MorskoyBoy
             PlayerPrefs.SetFloat("mb_platform", PlatformStrength);
             PlayerPrefs.SetFloat("mb_volume", Volume);
             PlayerPrefs.SetInt("mb_left", LeftHanded ? 1 : 0);
+            PlayerPrefs.SetInt("mb_mode", (int)Mode);
+            PlayerPrefs.SetString("mb_ship", PlayerShip);
             PlayerPrefs.Save();
             Apply();
         }
+
+        public static void CycleMode() { Mode = GameModes.All[((int)Mode + 1) % GameModes.All.Length]; Save(); }
 
         static void Apply() { AudioListener.volume = Volume; }
 
@@ -119,23 +150,79 @@ namespace MorskoyBoy
         public static float AllyShellDamage = 4f;      // союзники стреляют слабее игрока: исход боя зависит от него
         public static float AllyInaccuracy = 70f;     // м, разброс точки прицеливания союзников
 
-        public static float AlienHp = 7000f;          // прочность врага (расчёт на бой 4–5 минут, игрой не проверено)
+        public static float AlienHp = 2500f;          // прочность пришельца базовой версии (во «Вторжении» их четыре)
         public static float AttackIntervalScale = 1f; // частота атак (меньше — чаще)
         public static float PlayerFocus = 0.45f;      // доля атак по игроку
+        public static float InvasionAttackScale = 1.8f; // во «Вторжении» каждый пришелец атакует реже — их четверо
+        public static float InvasionDamageScale = 0.7f;
+
+        // Финальный босс: тот же пришелец, но крупнее, прочнее и злее (числа игрой не проверены).
+        public static float BossHp = 16000f;
+        public static float BossScale = 2.2f;         // во сколько раз больше базового
+        public static float BossDamageScale = 1.6f;
+
+        // Битва людей: вражеские корабли стреляют сильнее союзников, но слабее игрока.
+        public static float EnemyReload = 7f;
+        public static float EnemyShellDamage = 7f;
+        public static float EnemyInaccuracy = 60f;
+        public static float HumansIntroTime = 6f;     // с, эскадры сходятся, прежде чем открыть огонь
 
         public static float ArenaRadius = 1800f;      // мягкая граница арены
     }
 
-    /// <summary>Общее состояние мира: флот, враг и Root — куда складываются снаряды, взрывы и звуки.</summary>
+    /// <summary>
+    /// Общее состояние мира: флот игрока, противник (пришельцы и вражеские корабли) и Root —
+    /// куда складываются корабли боя, снаряды, взрывы и звуки.
+    /// </summary>
     public static class World
     {
         public static Transform Root;
         public static readonly List<Ship> Fleet = new List<Ship>();
         public static readonly List<string> FleetNames = new List<string>();
         public static Ship PlayerShip;
-        public static AlienShip Alien;
+        public static readonly List<IDamageable> Enemies = new List<IDamageable>();
+        public static readonly List<AlienShip> Aliens = new List<AlienShip>();
+        public static readonly List<Ship> EnemyShips = new List<Ship>();
         public static bool BattleActive;       // враг и союзники стреляют
         public static bool FleetInvulnerable;  // после победы
+
+        public static int EnemiesAlive
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < Enemies.Count; i++)
+                    if (Enemies[i] != null && Enemies[i].IsAlive) n++;
+                return n;
+            }
+        }
+
+        /// <summary>Общая прочность противника 0..1 — полоска на центральном мониторе.</summary>
+        public static float EnemyHp01()
+        {
+            float hp = 0f, max = 0f;
+            for (int i = 0; i < Enemies.Count; i++)
+            {
+                var e = Enemies[i];
+                if (e == null) continue;
+                max += e.MaxHp;
+                if (e.IsAlive) hp += e.Hp01 * e.MaxHp;
+            }
+            return max > 0f ? hp / max : 0f;
+        }
+
+        public static IDamageable NearestEnemy(Vector3 pos)
+        {
+            IDamageable best = null; float bestD = float.MaxValue;
+            for (int i = 0; i < Enemies.Count; i++)
+            {
+                var e = Enemies[i];
+                if (e == null || !e.IsAlive) continue;
+                Vector3 d = e.AimPosition - pos; d.y = 0f;
+                if (d.sqrMagnitude < bestD) { bestD = d.sqrMagnitude; best = e; }
+            }
+            return best;
+        }
 
         public static int AliveCount
         {
@@ -195,7 +282,8 @@ namespace MorskoyBoy
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void Clear()
         {
-            Root = null; Fleet.Clear(); FleetNames.Clear(); PlayerShip = null; Alien = null;
+            Root = null; Fleet.Clear(); FleetNames.Clear(); PlayerShip = null;
+            Enemies.Clear(); Aliens.Clear(); EnemyShips.Clear();
             BattleActive = false; FleetInvulnerable = false;
         }
     }

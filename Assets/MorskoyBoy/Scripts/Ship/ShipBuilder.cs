@@ -1,18 +1,17 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace MorskoyBoy
 {
     /// <summary>
-    /// Линкор флота: одна модель на весь флот, башни — отдельные вращающиеся объекты
-    /// (требования из раздела 8 GDD). Берётся модель Richelieu из Resources; если её нет —
-    /// заглушка из примитивов с теми же точками: BridgeAnchor, AimPoint и три башни с Muzzle.
+    /// Корабль флота из модели в Resources/Ships, башни — отдельные вращающиеся объекты
+    /// (требования из раздела 8 GDD). Если модели нет — заглушка из примитивов с теми же точками:
+    /// BridgeAnchor, AimPoint и три башни с Muzzle.
     /// Начало координат — центр корабля на ватерлинии, +Z — нос.
-    /// Вызывается сборщиком сцены в редакторе («Морской бой → Собрать сцену»); игра корабли не строит.
+    /// Корабли боя строятся в начале боя по каталогу (ShipCatalog) и встают в точки расстановки.
     /// </summary>
     public static class ShipBuilder
     {
-        public static readonly string[] Names = { "Гангут", "Полтава", "Севастополь", "Петропавловск" };
-
         static Material hullMat, deckMat, darkMat;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -37,15 +36,23 @@ namespace MorskoyBoy
         }
 
         /// <summary>
-        /// Модель линкора (Richelieu), собранная в редакторе: «Морской бой → Собрать модель линкора».
-        /// В префабе есть BridgeAnchor, AimPoint, BridgeShell и TurretA/B/C с Barrels/Muzzle.
+        /// Модели кораблей в Resources/Ships: линкор Richelieu («Морской бой → Собрать модель линкора»)
+        /// и корабли флота («Морской бой → Собрать корабли флота»). В каждом префабе есть BridgeAnchor,
+        /// AimPoint, BridgeShell и башни Turret* с Barrels/Muzzle.
         /// </summary>
-        const string ModelResource = "Ships/Richelieu";
-        static readonly string[] ModelTurrets = { "TurretA", "TurretB", "TurretC" };
+        public const string DefaultModel = "Richelieu";
 
-        public static Ship Build(string shipName)
+        public static Ship Build(string shipName) { return Build(shipName, DefaultModel); }
+
+        /// <param name="modelId">Имя префаба в Resources/Ships.</param>
+        public static Ship Build(string shipName, string modelId)
         {
-            var model = Resources.Load<GameObject>(ModelResource);
+            return Build(shipName, Resources.Load<GameObject>("Ships/" + modelId));
+        }
+
+        /// <param name="model">Префаб модели (из каталога кораблей); null — заглушка из примитивов.</param>
+        public static Ship Build(string shipName, GameObject model)
+        {
             return model != null ? BuildFromModel(shipName, model) : BuildPrimitive(shipName);
         }
 
@@ -59,23 +66,34 @@ namespace MorskoyBoy
             inst.name = model.name;
             Transform m = inst.transform;
 
-            var turrets = new Turret[ModelTurrets.Length];
-            for (int i = 0; i < ModelTurrets.Length; i++)
+            // Ship — первым: остальные компоненты находят его в Awake (во время игры Awake срабатывает сразу).
+            var ship = rootGo.AddComponent<Ship>();
+
+            // Башни — объекты Turret* со стволами Barrels и точкой Muzzle; число и глубина в иерархии любые.
+            // Башня может стоять развёрнутой к корме — её ось и есть центр сектора (см. Turret).
+            var turrets = new List<Turret>();
+            foreach (Transform t in m.GetComponentsInChildren<Transform>(true))
             {
-                // Башня может стоять в модели развёрнутой к корме — её ось и есть центр сектора (см. Turret).
-                Transform t = m.Find(ModelTurrets[i]);
+                if (!t.name.StartsWith("Turret")) continue;
                 Transform barrels = t.Find("Barrels");
+                if (barrels == null) continue;
                 var turret = t.gameObject.AddComponent<Turret>();
                 turret.Setup(barrels, barrels.Find("Muzzle"));
-                turrets[i] = turret;
+                turrets.Add(turret);
+            }
+
+            Transform shell = m.Find("BridgeShell");
+            if (shell == null)
+            {
+                shell = new GameObject("BridgeShell").transform;
+                shell.SetParent(m, false);
             }
 
             var motor = rootGo.AddComponent<ShipMotor>();
             var battery = rootGo.AddComponent<MainBattery>();
-            var ai = rootGo.AddComponent<AllyAI>();
-            var ship = rootGo.AddComponent<Ship>();
-            battery.Setup(turrets);
-            ship.Setup(shipName, motor, battery, ai, m.Find("BridgeAnchor"), m.Find("AimPoint"), m.Find("BridgeShell").gameObject);
+            var ai = rootGo.AddComponent<ShipAI>();
+            battery.Setup(turrets.ToArray());
+            ship.Setup(shipName, motor, battery, ai, m.Find("BridgeAnchor"), m.Find("AimPoint"), shell.gameObject);
             return ship;
         }
 
@@ -85,6 +103,7 @@ namespace MorskoyBoy
             var rootGo = new GameObject("Ship " + shipName);
             Transform root = rootGo.transform;
             if (World.Root != null) root.SetParent(World.Root, false);
+            var ship = rootGo.AddComponent<Ship>();
 
             // Корпус: осадка 3 м, борт 6 м, длина около 160 м.
             Box("Hull", root, new Vector3(0f, 1.5f, -5f), new Vector3(22f, 9f, 150f), hullMat);
@@ -119,8 +138,7 @@ namespace MorskoyBoy
 
             var motor = rootGo.AddComponent<ShipMotor>();
             var battery = rootGo.AddComponent<MainBattery>();
-            var ai = rootGo.AddComponent<AllyAI>();
-            var ship = rootGo.AddComponent<Ship>();
+            var ai = rootGo.AddComponent<ShipAI>();
             battery.Setup(turrets);
             ship.Setup(shipName, motor, battery, ai, anchor, aim, shell);
             return ship;

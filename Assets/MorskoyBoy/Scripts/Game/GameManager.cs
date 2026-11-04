@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -13,9 +14,11 @@ namespace MorskoyBoy
     /// Слой игры (разделы 5 и 9 GDD): меню на мостике → начало боя → бой → пересадка / победа / поражение.
     /// Здесь же управление кораблём игрока (раздел 3, «Схема управления»).
     ///
-    /// Всё, что видно в игре, расставлено в сцене (её собирает «Морской бой → Собрать сцену», дальше
-    /// она правится в редакторе). Союзники и враг в меню скрыты и появляются по «Начать бой» там,
-    /// где стоят в сцене. Возврат в меню — перезагрузка сцены.
+    /// Режимы: «Финальный босс» — флот из 4 кораблей против увеличенного пришельца; «Вторжение инопланетян» —
+    /// 4 против 4 пришельцев базовой версии; «Битва людей» — 4 против вражеской эскадры из 4 кораблей.
+    /// Корабль игрока выбирается в меню (или случайный), союзники, враги и пришельцы — случайные из каталога
+    /// кораблей. Встают они в точки расстановки (ShipSlot), которые правятся прямо в сцене.
+    /// Возврат в меню — перезагрузка сцены.
     /// </summary>
     public class GameManager : MonoBehaviour
     {
@@ -23,6 +26,7 @@ namespace MorskoyBoy
 
         public GameState State { get; private set; }
         public MenuPage Page { get; private set; }
+        public GameMode Mode { get { return GameSettings.Mode; } }
         public float BattleTime { get; private set; }
         public int ShipsAtStart { get; private set; }
         public int Survivors { get; private set; }
@@ -32,17 +36,23 @@ namespace MorskoyBoy
         [Header("Игрок")]
         public PlayerRig rig;
         public ScreenFader fader;
-        [Tooltip("Мостик переезжает на корабль игрока и при пересадке — на следующий; смещение от BridgeAnchor сохраняется.")]
+        [Tooltip("Мостик переезжает на корабль игрока и при пересадке — на следующий.")]
         public Bridge bridge;
 
         [Header("Мир")]
         public SeaSurface sea;
-        [Tooltip("Корабль, на мостике которого игрок начинает.")]
-        public Ship playerShip;
-        [Tooltip("Союзники: в меню скрыты, по «Начать бой» появляются там, где стоят в сцене.")]
-        public Ship[] allies = new Ship[0];
-        [Tooltip("Инопланетный корабль: в меню скрыт, по «Начать бой» поднимается из воды в своей точке сцены.")]
-        public AlienShip alien;
+        [Tooltip("Земные и инопланетные корабли, из которых выбираются участники боя.")]
+        public ShipCatalog catalog;
+
+        [Header("Точки расстановки")]
+        public ShipSlot playerSlot;
+        public ShipSlot[] allySlots = new ShipSlot[0];
+        [Tooltip("«Финальный босс».")]
+        public ShipSlot bossSlot;
+        [Tooltip("«Вторжение инопланетян».")]
+        public ShipSlot[] alienSlots = new ShipSlot[0];
+        [Tooltip("«Битва людей».")]
+        public ShipSlot[] enemySlots = new ShipSlot[0];
 
         [Header("Прицел")]
         public Transform reticle;
@@ -52,11 +62,12 @@ namespace MorskoyBoy
         PlatformAdapter platform;
         AudioSource hum;
         Material reticleMat;
+        ShipCatalog.Entry playerEntry;
 
         string[] items = new string[0];
         MenuPage settingsReturn = MenuPage.Main;
         bool busy, transferRunning, stickArmed = true;
-        float victoryTimer;
+        float victoryTimer, introTimer;
 
         public string MenuTitle
         {
@@ -79,7 +90,7 @@ namespace MorskoyBoy
             I = this;
             GameSettings.Load();
             World.Clear();
-            World.Root = new GameObject("Effects").transform;   // снаряды, взрывы, звуки — то, что живёт секунды
+            World.Root = new GameObject("Runtime").transform;   // корабли боя, снаряды, взрывы, звуки
 
             input = GetOrAdd<ShipInput>();
             platform = GetOrAdd<PlatformAdapter>();
@@ -99,19 +110,13 @@ namespace MorskoyBoy
             // Свой экземпляр материала прицела: его цвет меняется каждый кадр.
             reticleMat = reticle.GetComponent<Renderer>().material;
             HideAim();
-
-            // Союзники и враг ждут начала боя.
-            for (int i = 0; i < allies.Length; i++)
-                if (allies[i] != null) allies[i].gameObject.SetActive(false);
-            if (alien != null) alien.gameObject.SetActive(false);
         }
 
-        /// <summary>Меню: линкор стоит на спокойной воде, платформа слегка покачивается (раздел 5 GDD).</summary>
+        /// <summary>Меню: выбранный корабль стоит на спокойной воде, платформа слегка покачивается (раздел 5 GDD).</summary>
         void Start()
         {
             Sea.Calm = 0.3f;
-            AddToFleet(playerShip);
-            AttachBridge(playerShip);
+            SpawnPlayerShip();
             State = GameState.Menu;
             OpenPage(MenuPage.Main);
             StartCoroutine(fader.Fade(0f, 1f));
@@ -130,7 +135,17 @@ namespace MorskoyBoy
             return c != null ? c : gameObject.AddComponent<T>();
         }
 
-        // ---------- мир ----------
+        // ---------- корабли ----------
+
+        Ship SpawnShip(ShipCatalog.Entry entry, ShipSlot slot, Team team)
+        {
+            Ship s = ShipBuilder.Build(entry != null ? entry.title : "Корабль", entry != null ? entry.prefab : null);
+            s.team = team;
+            s.SetPlayer(false);
+            Transform t = slot != null ? slot.transform : transform;
+            s.motor.Place(t.position, t.eulerAngles.y);
+            return s;
+        }
 
         void AddToFleet(Ship s)
         {
@@ -139,17 +154,41 @@ namespace MorskoyBoy
             World.FleetNames.Add(s.displayName);
         }
 
-        /// <summary>
-        /// Посадить игрока на мостик корабля. Мостик один на весь флот и просто переезжает (раздел 4 GDD);
-        /// его смещение от BridgeAnchor, выставленное в сцене, сохраняется.
-        /// </summary>
+        void AddEnemy(IDamageable e)
+        {
+            World.Enemies.Add(e);
+            var alien = e as AlienShip;
+            if (alien != null) World.Aliens.Add(alien);
+            var ship = e as Ship;
+            if (ship != null) World.EnemyShips.Add(ship);
+        }
+
+        /// <summary>Корабль игрока для меню: выбранный в настройках или случайный. При смене выбора — пересоздаётся.</summary>
+        void SpawnPlayerShip()
+        {
+            Ship old = World.PlayerShip;
+            if (old != null)
+            {
+                bridge.transform.SetParent(null, true);
+                int i = World.Fleet.IndexOf(old);
+                if (i >= 0) { World.Fleet.RemoveAt(i); World.FleetNames.RemoveAt(i); }
+                Destroy(old.gameObject);
+                World.PlayerShip = null;
+            }
+
+            playerEntry = catalog != null ? catalog.FindEarth(GameSettings.PlayerShip) : null;
+            if (playerEntry == null && catalog != null) playerEntry = catalog.RandomEarth(null);
+            Ship s = SpawnShip(playerEntry, playerSlot, Team.Fleet);
+            AddToFleet(s);
+            AttachBridge(s);
+        }
+
+        /// <summary>Посадить игрока на мостик корабля. Мостик один на весь флот и просто переезжает (раздел 4 GDD).</summary>
         void AttachBridge(Ship s)
         {
-            Vector3 localPos = bridge.transform.localPosition;
-            Quaternion localRot = bridge.transform.localRotation;
             bridge.transform.SetParent(s.bridgeAnchor, false);
-            bridge.transform.localPosition = localPos;
-            bridge.transform.localRotation = localRot;
+            bridge.transform.localPosition = Vector3.zero;
+            bridge.transform.localRotation = Quaternion.identity;
             s.SetPlayer(true);
             World.PlayerShip = s;
             rig.Follow(bridge.headAnchor);
@@ -176,12 +215,25 @@ namespace MorskoyBoy
 
         static string Percent(float v) { return v <= 0.001f ? "выкл" : Mathf.RoundToInt(v * 100f) + "%"; }
 
+        string ShipLabel()
+        {
+            string title = playerEntry != null ? playerEntry.title : "—";
+            return string.IsNullOrEmpty(GameSettings.PlayerShip) ? "случайный (" + title + ")" : title;
+        }
+
         void RefreshItems()
         {
             switch (Page)
             {
                 case MenuPage.Main:
-                    items = new[] { "Начать бой", "Настройки", "Выход из игры" };
+                    items = new[]
+                    {
+                        "Начать бой",
+                        "Режим: " + GameModes.Title(Mode),
+                        "Корабль: " + ShipLabel(),
+                        "Настройки",
+                        "Выход из игры"
+                    };
                     break;
                 case MenuPage.Pause:
                     items = new[] { "Продолжить", "Настройки", "В главное меню" };
@@ -217,7 +269,9 @@ namespace MorskoyBoy
             {
                 case MenuPage.Main:
                     if (index == 0) StartCoroutine(StartBattle());
-                    else if (index == 1) { settingsReturn = MenuPage.Main; OpenPage(MenuPage.Settings); }
+                    else if (index == 1) { GameSettings.CycleMode(); RefreshItems(); }
+                    else if (index == 2) StartCoroutine(NextPlayerShip());
+                    else if (index == 3) { settingsReturn = MenuPage.Main; OpenPage(MenuPage.Settings); }
                     else Quit();
                     break;
 
@@ -242,6 +296,25 @@ namespace MorskoyBoy
                     RefreshItems();
                     break;
             }
+        }
+
+        /// <summary>«Корабль»: случайный → корабли каталога по порядку → снова случайный. Игрок сразу оказывается на мостике нового.</summary>
+        IEnumerator NextPlayerShip()
+        {
+            if (catalog == null || catalog.earth.Count == 0) yield break;
+            busy = true;
+            int current = -1;
+            for (int i = 0; i < catalog.earth.Count; i++)
+                if (catalog.earth[i].prefab != null && catalog.earth[i].prefab.name == GameSettings.PlayerShip) current = i;
+            int next = current + 1;
+            GameSettings.PlayerShip = next < catalog.earth.Count && catalog.earth[next].prefab != null ? catalog.earth[next].prefab.name : "";
+            GameSettings.Save();
+
+            yield return StartCoroutine(fader.Fade(1f, 0.25f));
+            SpawnPlayerShip();
+            RefreshItems();
+            yield return StartCoroutine(fader.Fade(0f, 0.35f));
+            busy = false;
         }
 
         void Pause()
@@ -273,7 +346,7 @@ namespace MorskoyBoy
 
         // ---------- переходы ----------
 
-        /// <summary>«Начать бой»: затемнение, открытое море, союзники рядом, враг напротив (раздел 5 GDD).</summary>
+        /// <summary>«Начать бой»: затемнение, открытое море, союзники рядом, противник по режиму (раздел 5 GDD).</summary>
         IEnumerator StartBattle()
         {
             busy = true;
@@ -281,29 +354,67 @@ namespace MorskoyBoy
             yield return StartCoroutine(fader.Fade(1f, 0.6f));
 
             Sea.Calm = 1f;
-            for (int i = 0; i < allies.Length; i++)
+            // Союзники — случайные, по возможности разные и не такие, как у игрока.
+            var used = new List<ShipCatalog.Entry> { playerEntry };
+            for (int i = 0; i < allySlots.Length; i++)
             {
-                Ship ally = allies[i];
-                if (ally == null) continue;
-                ally.gameObject.SetActive(true);
+                var entry = catalog != null ? catalog.RandomEarth(used) : null;
+                used.Add(entry);
+                Ship ally = SpawnShip(entry, allySlots[i], Team.Fleet);
                 ally.motor.telegraph = 1;
                 AddToFleet(ally);
             }
             ShipsAtStart = World.Fleet.Count;
 
-            // Враг — после флота: разворачивается к его центру.
-            if (alien != null)
+            // Противник — после флота: пришельцы разворачиваются к его центру.
+            switch (Mode)
             {
-                alien.gameObject.SetActive(true);
-                alien.Begin();
-                World.Alien = alien;
+                case GameMode.Boss:
+                    SpawnAlien(bossSlot, null, true);
+                    break;
+                case GameMode.Invasion:
+                    var usedAliens = new List<ShipCatalog.Entry>();
+                    for (int i = 0; i < alienSlots.Length; i++) SpawnAlien(alienSlots[i], usedAliens, false);
+                    break;
+                default:
+                    var usedEnemy = new List<ShipCatalog.Entry>();
+                    for (int i = 0; i < enemySlots.Length; i++)
+                    {
+                        var entry = catalog != null ? catalog.RandomEarth(usedEnemy) : null;
+                        usedEnemy.Add(entry);
+                        Ship enemy = SpawnShip(entry, enemySlots[i], Team.Enemy);
+                        enemy.motor.telegraph = 1;
+                        AddEnemy(enemy);
+                    }
+                    break;
             }
 
             State = GameState.Intro;
             BattleTime = 0f;
+            introTimer = 0f;
             stickArmed = true;
             yield return StartCoroutine(fader.Fade(0f, 0.8f));
             busy = false;
+        }
+
+        void SpawnAlien(ShipSlot slot, List<ShipCatalog.Entry> used, bool boss)
+        {
+            var entry = catalog != null ? catalog.RandomAlien(used) : null;
+            if (used != null) used.Add(entry);
+            Vector3 pos = slot != null ? slot.transform.position : new Vector3(0f, 0f, 900f);
+            var alien = AlienShip.Spawn(pos, entry != null ? entry.prefab : null, entry != null ? entry.title : "Пришелец", boss);
+            if (boss) alien.Begin(Balance.BossDamageScale, 1f);
+            else alien.Begin(Balance.InvasionDamageScale, Balance.InvasionAttackScale);
+            AddEnemy(alien);
+        }
+
+        /// <summary>Пришельцы поднимаются из воды; эскадры людей сначала сходятся. Потом — огонь.</summary>
+        bool IntroFinished()
+        {
+            if (Mode == GameMode.Humans) return introTimer >= Balance.HumansIntroTime;
+            for (int i = 0; i < World.Aliens.Count; i++)
+                if (World.Aliens[i] != null && World.Aliens[i].IsAlive && !World.Aliens[i].IntroDone) return false;
+            return true;
         }
 
         IEnumerator ReturnToMenu()
@@ -378,10 +489,10 @@ namespace MorskoyBoy
             ReloadScene();   // экран уже тёмный — меню откроется из затемнения
         }
 
-        /// <summary>Победа: прочность инопланетного корабля упала до нуля. Итог — на центральном мониторе.</summary>
+        /// <summary>Победа: противник уничтожен целиком. Итог — на центральном мониторе.</summary>
         void CheckVictory()
         {
-            if (World.Alien != null && World.Alien.IsAlive) return;
+            if (World.Enemies.Count == 0 || World.EnemiesAlive > 0) return;
             State = GameState.Victory;
             World.BattleActive = false;
             World.FleetInvulnerable = true;
@@ -416,8 +527,9 @@ namespace MorskoyBoy
             switch (State)
             {
                 case GameState.Intro:
+                    introTimer += Time.deltaTime;
                     UpdatePlayerControl(ship);
-                    if (World.Alien != null && World.Alien.IntroDone)
+                    if (IntroFinished())
                     {
                         State = GameState.Battle;
                         World.BattleActive = true;
@@ -482,15 +594,18 @@ namespace MorskoyBoy
             reticle.gameObject.SetActive(hasRay);
             if (hasRay)
             {
+                // Перекрестие всегда смотрит на игрока и держит один угловой размер.
+                Vector3 eye = rig.cam.transform.position;
                 reticle.position = battery.AimPoint;
-                float d = Vector3.Distance(rig.cam.transform.position, battery.AimPoint);
-                reticle.localScale = Vector3.one * Mathf.Clamp(d * 0.012f, 1.5f, 40f);
+                reticle.rotation = Quaternion.LookRotation(battery.AimPoint - eye);
+                float d = Vector3.Distance(eye, battery.AimPoint);
+                reticle.localScale = Vector3.one * Mathf.Clamp(d * 0.04f, 2f, 120f);
                 Color c;
-                if (!battery.Ready) c = new Color(1f, 0.25f, 0.2f, 0.75f);                                   // перезарядка
-                else if (battery.AlignedCount == battery.TurretCount) c = new Color(0.3f, 1f, 0.4f, 0.75f);  // все башни навелись
-                else if (battery.AlignedCount > 0) c = new Color(1f, 0.9f, 0.3f, 0.75f);                     // часть башен
-                else c = new Color(1f, 0.6f, 0.2f, 0.75f);                                                   // башни доворачиваются
-                reticleMat.color = c;
+                if (!battery.Ready) c = new Color(1f, 0.25f, 0.2f, 0.9f);                                   // перезарядка
+                else if (battery.AlignedCount == battery.TurretCount) c = new Color(0.3f, 1f, 0.4f, 0.9f);  // все башни навелись
+                else if (battery.AlignedCount > 0) c = new Color(1f, 0.9f, 0.3f, 0.9f);                     // часть башен
+                else c = new Color(1f, 0.6f, 0.2f, 0.9f);                                                   // башни доворачиваются
+                Vfx.SetTint(reticleMat, c);
             }
 
             bool showLine = hasRay && !input.Desktop;

@@ -36,7 +36,8 @@ namespace MorskoyBoy
 
         public void Track(Vector3 worldTarget, float dt)
         {
-            Vector3 local = shipRoot.InverseTransformPoint(worldTarget) - transform.localPosition;
+            // Направление на цель в осях корабля: башня может сидеть в модели на любой глубине иерархии.
+            Vector3 local = shipRoot.InverseTransformDirection(worldTarget - transform.position);
             float desired = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
             float delta = Mathf.DeltaAngle(centerYaw, desired);
             InArc = Mathf.Abs(delta) <= halfArc;

@@ -3,28 +3,64 @@ using UnityEngine;
 namespace MorskoyBoy
 {
     /// <summary>
-    /// Звуки-заглушки, синтезированные кодом: залп, попадание, взрыв, тревога, гул машин, зарядка и луч пришельца.
-    /// Настоящие звуки из раздела 8 GDD подставляются заменой клипов в Init().
+    /// Звуки. Залп, попадание, взрыв, всплески и ход корабля — записи из Naval Battle Sound Set (qubodup, CC0)
+    /// в Resources/Audio/NavalBattle; тревога, зарядка и луч пришельца, щелчок рычага — синтез кодом.
+    /// Если записей нет, всё синтезируется.
     /// </summary>
     public static class Sfx
     {
         const int Rate = 44100;
+        const string Recorded = "Audio/NavalBattle/";
 
         public static AudioClip Boom, Hit, BigExplosion, Alarm, Hum, Charge, Beam, Click, Splash;
+        public static AudioClip[] Splashes = new AudioClip[0];
         static AudioSource ui;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { ui = null; Boom = null; }
+        static void ResetStatics() { ui = null; Boom = null; Splashes = new AudioClip[0]; }
 
         public static void Init(Transform listener)
         {
-            if (Boom == null) BuildClips();
+            if (Boom == null)
+            {
+                BuildClips();
+                LoadRecorded();
+            }
             var go = new GameObject("Sfx2D");
             go.transform.SetParent(listener, false);
             ui = go.AddComponent<AudioSource>();
             ui.spatialBlend = 0f;
             ui.playOnAwake = false;
             ui.ignoreListenerPause = true;   // щелчки рычага слышны и на паузе
+        }
+
+        static void LoadRecorded()
+        {
+            Boom = Load("GunShotGverb", Boom);
+            Hit = Load("ExplosionMetal", Hit);
+            BigExplosion = Load("ExplosionMetalGverb", BigExplosion);
+            Splash = Load("Splash", Splash);
+            Hum = Load("BattleShipMovementAmbient", Hum);
+            var list = new System.Collections.Generic.List<AudioClip>();
+            for (int i = 1; i <= 8; i++)
+            {
+                var c = Resources.Load<AudioClip>(Recorded + "WaterSurfaceExplosion0" + i);
+                if (c != null) list.Add(c);
+            }
+            Splashes = list.ToArray();
+        }
+
+        static AudioClip Load(string name, AudioClip fallback)
+        {
+            var c = Resources.Load<AudioClip>(Recorded + name);
+            return c != null ? c : fallback;
+        }
+
+        /// <summary>Всплеск от промаха: случайная запись из нескольких, чтобы залп не звучал одним щелчком.</summary>
+        public static void PlaySplash(Vector3 pos, float volume)
+        {
+            var clip = Splashes.Length > 0 ? Splashes[Random.Range(0, Splashes.Length)] : Splash;
+            PlayAt(clip, pos, volume);
         }
 
         public static void Play2D(AudioClip clip, float volume)

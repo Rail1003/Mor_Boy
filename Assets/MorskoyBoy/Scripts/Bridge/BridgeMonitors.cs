@@ -21,6 +21,8 @@ namespace MorskoyBoy
         static readonly Color Warn = new Color(1f, 0.85f, 0.3f);
         static readonly Color Bad = new Color(1f, 0.35f, 0.3f);
         static readonly Color BarBack = new Color(0.1f, 0.16f, 0.2f);
+        static readonly Color AlienColor = new Color(1f, 0.35f, 0.95f);
+        static readonly Color EnemyShipColor = new Color(1f, 0.35f, 0.3f);
 
         // Ссылки на элементы экранов сохраняются в сцене.
         // центральный
@@ -32,7 +34,7 @@ namespace MorskoyBoy
         [SerializeField] UiBar ownBar;
         // правый
         [SerializeField] Image[] fleetDots;
-        [SerializeField] Image alienDot;
+        [SerializeField] Image[] enemyDots;
         // пульт
         [SerializeField] Text telegraphText, speedText, gunsText;
         [SerializeField] UiBar rudderBar;
@@ -64,8 +66,10 @@ namespace MorskoyBoy
             UiKit.MakeImage(right, "RadarLineV", Vector2.zero, new Vector2(2f, RadarRadius * 2f), BarBack);
             UiKit.MakeText(right, "RadarLabel", new Vector2(-460f, 250f), new Vector2(300f, 100f), 34, TextAnchor.UpperLeft, Dim).text = "ОБЗОР\n1,5 км";
             UiKit.MakeText(right, "RadarLegend", new Vector2(460f, 200f), new Vector2(300f, 200f), 30, TextAnchor.UpperLeft, Dim).text =
-                "<color=#FFFFFF>■</color> вы\n<color=#59F27F>■</color> флот\n<color=#FF59F2>■</color> враг";
-            alienDot = UiKit.MakeImage(right, "AlienDot", Vector2.zero, new Vector2(44f, 44f), new Color(1f, 0.35f, 0.95f));
+                "<color=#FFFFFF>■</color> вы\n<color=#59F27F>■</color> флот\n<color=#FF59F2>■</color> пришельцы\n<color=#FF5A4D>■</color> враг";
+            enemyDots = new Image[8];
+            for (int i = 0; i < enemyDots.Length; i++)
+                enemyDots[i] = UiKit.MakeImage(right, "EnemyDot", Vector2.zero, new Vector2(30f, 30f), AlienColor);
             fleetDots = new Image[8];
             for (int i = 0; i < fleetDots.Length; i++)
                 fleetDots[i] = UiKit.MakeImage(right, "FleetDot", Vector2.zero, new Vector2(20f, 20f), Good);
@@ -87,6 +91,16 @@ namespace MorskoyBoy
         }
 
         static string Hex(Color c) { return ColorUtility.ToHtmlStringRGB(c); }
+
+        static string EnemyTitle(GameMode mode)
+        {
+            if (mode == GameMode.Boss)
+            {
+                AlienShip boss = World.Aliens.Count > 0 ? World.Aliens[0] : null;
+                return "БОСС" + (boss != null ? " «" + boss.DisplayName + "»" : "");
+            }
+            return mode == GameMode.Invasion ? "ВТОРЖЕНИЕ" : "ВРАЖЕСКАЯ ЭСКАДРА";
+        }
 
         static Color HpColor(float hp01) { return hp01 > 0.6f ? Good : (hp01 > 0.35f ? Warn : Bad); }
 
@@ -125,7 +139,6 @@ namespace MorskoyBoy
                 return;
             }
 
-            AlienShip alien = World.Alien;
             switch (gm.State)
             {
                 case GameState.Intro:
@@ -134,17 +147,28 @@ namespace MorskoyBoy
                 {
                     enemyGroup.gameObject.SetActive(true);
                     centerBody.text = "";
-                    centerTitle.text = gm.State == GameState.Intro ? "ПРОТИВНИК ОБНАРУЖЕН" : "ИНОПЛАНЕТНЫЙ КОРАБЛЬ";
-                    float hp = alien != null ? alien.Hp01 : 0f;
+                    centerTitle.text = gm.State == GameState.Intro ? "ПРОТИВНИК ОБНАРУЖЕН" : EnemyTitle(gm.Mode);
+                    float hp = World.EnemyHp01();
                     enemyBar.Set01(hp);
                     sb.Length = 0;
                     sb.Append("Прочность ").Append(Mathf.CeilToInt(hp * 100f)).Append("%");
-                    if (alien != null)
+                    if (gm.Mode == GameMode.Boss)
                     {
-                        sb.Append("  ·  фаза ").Append(alien.Phase);
-                        if (!string.IsNullOrEmpty(alien.Status))
-                            sb.Append("\n<color=#").Append(Hex(alien.Vulnerable ? Good : Warn)).Append(">").Append(alien.Status).Append("</color>");
+                        AlienShip boss = World.Aliens.Count > 0 ? World.Aliens[0] : null;
+                        if (boss != null) sb.Append("  ·  фаза ").Append(boss.Phase).Append(" из ").Append(boss.PhaseCount);
                     }
+                    else sb.Append("  ·  осталось ").Append(World.EnemiesAlive).Append(" из ").Append(World.Enemies.Count);
+
+                    // Сигнал атаки пришельца — самый срочный: уязвимость важнее остального.
+                    AlienShip signal = null;
+                    for (int i = 0; i < World.Aliens.Count; i++)
+                    {
+                        AlienShip a = World.Aliens[i];
+                        if (a == null || !a.IsAlive || string.IsNullOrEmpty(a.Status)) continue;
+                        if (signal == null || (a.Vulnerable && !signal.Vulnerable)) signal = a;
+                    }
+                    if (signal != null)
+                        sb.Append("\n<color=#").Append(Hex(signal.Vulnerable ? Good : Warn)).Append(">").Append(signal.Status).Append("</color>");
                     enemyInfo.text = sb.ToString();
                     if (gm.State == GameState.Transfer) centerFooter.text = "КОРАБЛЬ ПОТЕРЯН — ПЕРЕСАДКА";
                     else if (gm.State == GameState.Intro)
@@ -214,10 +238,19 @@ namespace MorskoyBoy
                 fleetDots[i].rectTransform.anchoredPosition = RadarPoint(player.transform, s.transform.position);
             }
 
-            AlienShip alien = World.Alien;
-            bool showAlien = player != null && alien != null && alien.IsAlive;
-            alienDot.enabled = showAlien;
-            if (showAlien) alienDot.rectTransform.anchoredPosition = RadarPoint(player.transform, alien.transform.position);
+            // Противник: пришельцы — крупные фиолетовые точки (босс — ещё крупнее), корабли — красные.
+            for (int i = 0; i < enemyDots.Length; i++)
+            {
+                IDamageable e = i < World.Enemies.Count ? World.Enemies[i] : null;
+                bool show = player != null && e != null && e.IsAlive;
+                enemyDots[i].enabled = show;
+                if (!show) continue;
+                var alien = e as AlienShip;
+                enemyDots[i].color = alien != null ? AlienColor : EnemyShipColor;
+                float size = alien != null ? (alien.boss ? 52f : 36f) : 24f;
+                enemyDots[i].rectTransform.sizeDelta = new Vector2(size, size);
+                enemyDots[i].rectTransform.anchoredPosition = RadarPoint(player.transform, e.AimPosition);
+            }
         }
 
         static Vector2 RadarPoint(Transform origin, Vector3 worldPos)
