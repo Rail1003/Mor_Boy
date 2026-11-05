@@ -159,7 +159,7 @@ namespace MorskoyBoy.EditorTools
         static void Fire(Transform root, Material fire, Material smoke, Material spark)
         {
             var f = Sys("Flames", root, fire);
-            Loop(f, 14f); Life(f, 0.6f, 1f); Size(f, 3f, 6f); Speed(f, 2f, 4f); RandomSpin(f);
+            Loop(f, 20f); Life(f, 0.7f, 1.1f); Size(f, 5f, 9f); Speed(f, 3f, 5f); RandomSpin(f);
             Cone(f, 10f, 1.5f, new Vector3(-90f, 0f, 0f)); Grow(f, 1f, 0.4f);
             Fade(f, new Color(1f, 0.75f, 0.3f), new Color(1f, 0.25f, 0.05f), 1f, 0f);
 
@@ -174,7 +174,7 @@ namespace MorskoyBoy.EditorTools
             Loop(e, 6f); Life(e, 1.2f, 1.8f); Size(e, 0.2f, 0.4f); Speed(e, 4f, 8f);
             Cone(e, 25f, 1f, new Vector3(-90f, 0f, 0f)); Fade(e, new Color(1f, 0.7f, 0.3f), new Color(1f, 0.3f, 0.1f), 1f, 0f);
 
-            Nest(root, Pack + "/Prefabs/TorchFire.prefab", 3f);
+            Nest(root, Pack + "/Prefabs/TorchFire.prefab", 5f);
         }
 
         // ---------- настройка систем ----------

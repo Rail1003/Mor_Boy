@@ -89,10 +89,16 @@ namespace MorskoyBoy
                 shell.SetParent(m, false);
             }
 
+            // Ракетные установки — точки Missile* (пуск по оси Z точки).
+            var launchers = new List<Transform>();
+            foreach (Transform t in m.GetComponentsInChildren<Transform>(true))
+                if (t.name.StartsWith("Missile")) launchers.Add(t);
+
             var motor = rootGo.AddComponent<ShipMotor>();
             var battery = rootGo.AddComponent<MainBattery>();
             var ai = rootGo.AddComponent<ShipAI>();
             battery.Setup(turrets.ToArray());
+            battery.SetupMissiles(launchers.ToArray());
             ship.Setup(shipName, motor, battery, ai, m.Find("BridgeAnchor"), m.Find("AimPoint"), shell.gameObject);
             return ship;
         }

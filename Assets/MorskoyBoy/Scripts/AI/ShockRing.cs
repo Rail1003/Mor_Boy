@@ -55,7 +55,7 @@ namespace MorskoyBoy
             for (int i = 0; i < World.Fleet.Count; i++)
             {
                 Ship s = World.Fleet[i];
-                if (s == null || !s.IsAlive || struck.Contains(s)) continue;
+                if (s == null || !s.IsAlive || struck.Contains(s) || World.SparedByEnemy(s)) continue;
                 Vector3 d = s.transform.position - center; d.y = 0f;
                 if (d.magnitude > radius) continue;
                 struck.Add(s);

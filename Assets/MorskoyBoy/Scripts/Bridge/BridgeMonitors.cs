@@ -6,14 +6,20 @@ namespace MorskoyBoy
 {
     /// <summary>
     /// Мониторы мостика (раздел 4 GDD) — весь интерфейс игры, без плоского HUD перед лицом:
-    /// центральный — меню / прочность врага / итог боя; левый — прочность своего корабля и флот;
-    /// правый — обзор сверху; у пульта — ход, руль, готовность орудий.
-    /// Пятый экран — дебаг-оверлей платформы: две полоски pitch и roll (раздел 2 GDD).
+    ///  • центральный — меню / противник / итог боя;
+    ///  • левый — РЛС кругового обзора: развёртка обегает экран, отметки целей вспыхивают, когда луч
+    ///    проходит по ним, и гаснут до следующего оборота; у центра — засветка от волн (больше при повреждениях);
+    ///  • правый — датчик корабля: стрелка прочности корпуса, ход, курс, руль, орудия, флот; чем меньше
+    ///    прочность, тем сильнее помехи — снег, полосы, мерцание, дрожь стрелки; каждое попадание — всплеск помех;
+    ///  • на пульте — дебаг-оверлей платформы: pitch и roll (раздел 2 GDD).
+    /// Все экраны — как кинескопы: строки развёртки и затемнение по краям.
     /// </summary>
     public class BridgeMonitors : MonoBehaviour
     {
-        const float RadarRange = 1500f;   // м
-        const float RadarRadius = 270f;   // пикс
+        const float RadarRange = 2400f;   // м, шкала
+        const float ScopeRadius = 290f;   // пикс, радиус шкалы
+        const float SweepPeriod = 3f;     // с на оборот развёртки
+        const float DialRadius = 270f;
 
         static readonly Color TextColor = new Color(0.75f, 0.9f, 1f);
         static readonly Color Dim = new Color(0.4f, 0.5f, 0.58f);
@@ -21,73 +27,133 @@ namespace MorskoyBoy
         static readonly Color Warn = new Color(1f, 0.85f, 0.3f);
         static readonly Color Bad = new Color(1f, 0.35f, 0.3f);
         static readonly Color BarBack = new Color(0.1f, 0.16f, 0.2f);
-        static readonly Color AlienColor = new Color(1f, 0.35f, 0.95f);
-        static readonly Color EnemyShipColor = new Color(1f, 0.35f, 0.3f);
+        static readonly Color Friendly = new Color(0.45f, 1f, 0.55f);
+        static readonly Color Hostile = new Color(1f, 0.55f, 0.25f);
+        static readonly Color RadarDim = new Color(0.25f, 0.65f, 0.35f);
 
         // Ссылки на элементы экранов сохраняются в сцене.
         // центральный
         [SerializeField] Text centerTitle, centerBody, centerFooter, enemyInfo;
         [SerializeField] RectTransform enemyGroup;
         [SerializeField] UiBar enemyBar;
-        // левый
-        [SerializeField] Text ownTitle, fleetList;
-        [SerializeField] UiBar ownBar;
-        // правый
-        [SerializeField] Image[] fleetDots;
-        [SerializeField] Image[] enemyDots;
-        // пульт
-        [SerializeField] Text telegraphText, speedText, gunsText;
-        [SerializeField] UiBar rudderBar;
+        // РЛС
+        [SerializeField] RawImage radarSweep;
+        [SerializeField] RawImage[] blips, clutter;
+        [SerializeField] Text radarInfo;
+        // датчик корабля
+        [SerializeField] RectTransform gaugeContent, needle;
+        [SerializeField] CanvasGroup gaugeGroup;
+        [SerializeField] Text hpText, shipTitle, shipInfo, fleetInfo, signalWarning;
+        [SerializeField] RawImage noise;
+        [SerializeField] Image[] glitchBars;
         // оверлей платформы
         [SerializeField] Text pitchText, rollText;
         [SerializeField] UiBar pitchBar, rollBar;
 
         readonly StringBuilder sb = new StringBuilder(512);
 
-        public void Build(RectTransform center, RectTransform left, RectTransform right, RectTransform console, RectTransform platform)
+        // РЛС: кому принадлежит отметка, когда и где её высветил луч.
+        object[] blipOwner;
+        float[] blipTime, clutterTime, clutterBearing;
+        float sweep;
+        // Датчик: показанная прочность, всплеск помех от попадания.
+        float shownHp = 1f, lastHp = 1f, burst;
+
+        public void Build(RectTransform center, RectTransform radar, RectTransform gauge, RectTransform platform)
         {
             // --- центральный монитор ---
-            centerTitle = UiKit.MakeText(center, "Title", new Vector2(0f, 235f), new Vector2(1180f, 90f), 66, TextAnchor.MiddleCenter, TextColor);
-            centerBody = UiKit.MakeText(center, "Body", new Vector2(0f, -20f), new Vector2(1180f, 380f), 54, TextAnchor.MiddleCenter, TextColor);
-            centerFooter = UiKit.MakeText(center, "Footer", new Vector2(0f, -262f), new Vector2(1200f, 60f), 32, TextAnchor.MiddleCenter, Dim);
+            centerTitle = UiKit.Bold(UiKit.MakeText(center, "Title", new Vector2(0f, 235f), new Vector2(1180f, 90f), 58, TextAnchor.MiddleCenter, TextColor));
+            centerBody = UiKit.MakeText(center, "Body", new Vector2(0f, -20f), new Vector2(1180f, 380f), 44, TextAnchor.MiddleCenter, TextColor);
+            centerFooter = UiKit.MakeText(center, "Footer", new Vector2(0f, -262f), new Vector2(1200f, 60f), 26, TextAnchor.MiddleCenter, Dim);
             enemyGroup = UiKit.MakeGroup(center, "Enemy");
-            enemyBar = new UiBar(enemyGroup, new Vector2(0f, 60f), new Vector2(1050f, 80f), BarBack, Bad, false);
-            enemyInfo = UiKit.MakeText(enemyGroup, "Info", new Vector2(0f, -70f), new Vector2(1180f, 140f), 50, TextAnchor.MiddleCenter, TextColor);
+            enemyBar = new UiBar(enemyGroup, new Vector2(0f, 60f), new Vector2(1050f, 70f), BarBack, Bad, false);
+            enemyInfo = UiKit.MakeText(enemyGroup, "Info", new Vector2(0f, -70f), new Vector2(1180f, 140f), 40, TextAnchor.MiddleCenter, TextColor);
+            CrtOverlay(center);
 
-            // --- левый монитор ---
-            ownTitle = UiKit.MakeText(left, "Title", new Vector2(0f, 245f), new Vector2(1180f, 80f), 50, TextAnchor.MiddleCenter, TextColor);
-            ownBar = new UiBar(left, new Vector2(0f, 165f), new Vector2(1050f, 60f), BarBack, Good, false);
-            UiKit.MakeText(left, "FleetHeader", new Vector2(0f, 85f), new Vector2(1050f, 60f), 38, TextAnchor.MiddleLeft, Dim).text = "ФЛОТ";
-            fleetList = UiKit.MakeText(left, "Fleet", new Vector2(0f, -110f), new Vector2(1050f, 320f), 46, TextAnchor.UpperLeft, TextColor);
-
-            // --- правый монитор: обзор сверху, нос своего корабля — вверх ---
-            UiKit.MakeImage(right, "RadarBack", Vector2.zero, new Vector2(RadarRadius * 2f + 20f, RadarRadius * 2f + 20f), new Color(0.03f, 0.09f, 0.13f));
-            UiKit.MakeImage(right, "RadarLineH", Vector2.zero, new Vector2(RadarRadius * 2f, 2f), BarBack);
-            UiKit.MakeImage(right, "RadarLineV", Vector2.zero, new Vector2(2f, RadarRadius * 2f), BarBack);
-            UiKit.MakeText(right, "RadarLabel", new Vector2(-460f, 250f), new Vector2(300f, 100f), 34, TextAnchor.UpperLeft, Dim).text = "ОБЗОР\n1,5 км";
-            UiKit.MakeText(right, "RadarLegend", new Vector2(460f, 200f), new Vector2(300f, 200f), 30, TextAnchor.UpperLeft, Dim).text =
-                "<color=#FFFFFF>■</color> вы\n<color=#59F27F>■</color> флот\n<color=#FF59F2>■</color> пришельцы\n<color=#FF5A4D>■</color> враг";
-            enemyDots = new Image[8];
-            for (int i = 0; i < enemyDots.Length; i++)
-                enemyDots[i] = UiKit.MakeImage(right, "EnemyDot", Vector2.zero, new Vector2(30f, 30f), AlienColor);
-            fleetDots = new Image[8];
-            for (int i = 0; i < fleetDots.Length; i++)
-                fleetDots[i] = UiKit.MakeImage(right, "FleetDot", Vector2.zero, new Vector2(20f, 20f), Good);
-
-            // --- дисплей у пульта ---
-            telegraphText = UiKit.MakeText(console, "Telegraph", new Vector2(0f, 135f), new Vector2(860f, 70f), 52, TextAnchor.MiddleCenter, TextColor);
-            speedText = UiKit.MakeText(console, "Speed", new Vector2(0f, 70f), new Vector2(860f, 50f), 38, TextAnchor.MiddleCenter, Dim);
-            UiKit.MakeText(console, "RudderLabel", new Vector2(0f, 15f), new Vector2(860f, 40f), 30, TextAnchor.MiddleCenter, Dim).text = "РУЛЬ";
-            rudderBar = new UiBar(console, new Vector2(0f, -30f), new Vector2(720f, 34f), BarBack, TextColor, true);
-            gunsText = UiKit.MakeText(console, "Guns", new Vector2(0f, -125f), new Vector2(860f, 70f), 50, TextAnchor.MiddleCenter, Good);
+            BuildRadar(radar);
+            BuildGauge(gauge);
 
             // --- дебаг-оверлей платформы ---
-            UiKit.MakeText(platform, "Title", new Vector2(0f, 160f), new Vector2(580f, 50f), 32, TextAnchor.MiddleCenter, Dim).text = "ПЛАТФОРМА · отладка";
-            pitchText = UiKit.MakeText(platform, "Pitch", new Vector2(0f, 100f), new Vector2(560f, 44f), 34, TextAnchor.MiddleLeft, TextColor);
+            UiKit.MakeText(platform, "Title", new Vector2(0f, 160f), new Vector2(580f, 50f), 26, TextAnchor.MiddleCenter, Dim).text = "ПЛАТФОРМА · отладка";
+            pitchText = UiKit.MakeText(platform, "Pitch", new Vector2(0f, 100f), new Vector2(560f, 44f), 28, TextAnchor.MiddleLeft, TextColor);
             pitchBar = new UiBar(platform, new Vector2(0f, 50f), new Vector2(520f, 34f), BarBack, Warn, true);
-            rollText = UiKit.MakeText(platform, "Roll", new Vector2(0f, -20f), new Vector2(560f, 44f), 34, TextAnchor.MiddleLeft, TextColor);
+            rollText = UiKit.MakeText(platform, "Roll", new Vector2(0f, -20f), new Vector2(560f, 44f), 28, TextAnchor.MiddleLeft, TextColor);
             rollBar = new UiBar(platform, new Vector2(0f, -70f), new Vector2(520f, 34f), BarBack, Warn, true);
-            UiKit.MakeText(platform, "Scale", new Vector2(0f, -150f), new Vector2(580f, 40f), 26, TextAnchor.MiddleCenter, Dim).text = "шкала ±20°";
+            UiKit.MakeText(platform, "Scale", new Vector2(0f, -150f), new Vector2(580f, 40f), 22, TextAnchor.MiddleCenter, Dim).text = "шкала ±20°";
+            CrtOverlay(platform);
+        }
+
+        /// <summary>РЛС: шкала слева, справа — данные обзора.</summary>
+        void BuildRadar(RectTransform screen)
+        {
+            Vector2 c = new Vector2(-300f, 0f);
+            float d = ScopeRadius * 2f;
+            UiKit.MakeRaw(screen, "Scope", c, new Vector2(d, d), ScreenArt.RadarScope(512), Color.white);
+            // Засветка от волн и отметки — под развёрткой.
+            var dot = ScreenArt.Dot(64);
+            clutter = new RawImage[40];
+            for (int i = 0; i < clutter.Length; i++) clutter[i] = UiKit.MakeRaw(screen, "Clutter", c, new Vector2(10f, 10f), dot, Color.clear);
+            blips = new RawImage[16];
+            for (int i = 0; i < blips.Length; i++) blips[i] = UiKit.MakeRaw(screen, "Blip", c, new Vector2(28f, 28f), dot, Color.clear);
+            radarSweep = UiKit.MakeRaw(screen, "Sweep", c, new Vector2(d, d), ScreenArt.RadarSweep(512), Color.white);
+            UiKit.MakeRaw(screen, "Own", c, new Vector2(14f, 14f), dot, Color.white);
+
+            // Пеленги по краю шкалы, через 30°.
+            for (int b = 0; b < 360; b += 30)
+            {
+                float a = b * Mathf.Deg2Rad, r = ScopeRadius + 20f;
+                UiKit.MakeText(screen, "Bearing", c + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r, new Vector2(60f, 26f), 18, TextAnchor.MiddleCenter, RadarDim)
+                    .text = b.ToString("000");
+            }
+
+            UiKit.Bold(UiKit.MakeText(screen, "RadarTitle", new Vector2(320f, 255f), new Vector2(560f, 50f), 30, TextAnchor.MiddleLeft, ScreenArt.Phosphor)).text = "РЛС · КРУГОВОЙ ОБЗОР";
+            radarInfo = UiKit.MakeText(screen, "RadarInfo", new Vector2(320f, -20f), new Vector2(560f, 480f), 28, TextAnchor.UpperLeft, ScreenArt.Phosphor);
+            CrtOverlay(screen);
+        }
+
+        /// <summary>Датчик корабля: циферблат прочности слева, данные справа, поверх всего — слой помех.</summary>
+        void BuildGauge(RectTransform screen)
+        {
+            gaugeContent = UiKit.MakeGroup(screen, "Content");
+            gaugeContent.sizeDelta = screen.sizeDelta;
+            gaugeGroup = gaugeContent.gameObject.AddComponent<CanvasGroup>();
+
+            Vector2 c = new Vector2(-320f, -10f);
+            UiKit.MakeRaw(gaugeContent, "Dial", c, new Vector2(DialRadius * 2f, DialRadius * 2f), ScreenArt.GaugeDial(512), Color.white);
+            for (int p = 0; p <= 100; p += 20)
+            {
+                float a = (p / 100f * 240f - 120f) * Mathf.Deg2Rad;
+                UiKit.MakeText(gaugeContent, "Mark", c + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * DialRadius * 0.55f, new Vector2(70f, 32f), 24, TextAnchor.MiddleCenter, TextColor)
+                    .text = p.ToString();
+            }
+            var needleImg = UiKit.MakeImage(gaugeContent, "Needle", c, new Vector2(9f, DialRadius * 0.8f), new Color(1f, 0.35f, 0.25f));
+            needle = needleImg.rectTransform;
+            needle.pivot = new Vector2(0.5f, 0.06f);
+            UiKit.MakeRaw(gaugeContent, "Cap", c, new Vector2(46f, 46f), ScreenArt.Dot(64), new Color(0.75f, 0.78f, 0.8f));
+            hpText = UiKit.Bold(UiKit.MakeText(gaugeContent, "Hp", c + new Vector2(0f, -120f), new Vector2(300f, 80f), 64, TextAnchor.MiddleCenter, Good));
+            UiKit.MakeText(gaugeContent, "HpLabel", c + new Vector2(0f, -175f), new Vector2(360f, 40f), 22, TextAnchor.MiddleCenter, Dim).text = "ПРОЧНОСТЬ КОРПУСА";
+
+            shipTitle = UiKit.Bold(UiKit.MakeText(gaugeContent, "Ship", new Vector2(320f, 255f), new Vector2(560f, 50f), 32, TextAnchor.MiddleLeft, ScreenArt.Amber));
+            shipInfo = UiKit.MakeText(gaugeContent, "Info", new Vector2(320f, 70f), new Vector2(560f, 300f), 27, TextAnchor.UpperLeft, TextColor);
+            fleetInfo = UiKit.MakeText(gaugeContent, "Fleet", new Vector2(320f, -190f), new Vector2(560f, 200f), 22, TextAnchor.UpperLeft, Dim);
+
+            // Помехи — поверх содержимого: снег, полосы и надпись.
+            noise = UiKit.MakeRaw(screen, "Noise", Vector2.zero, screen.sizeDelta, ScreenArt.Noise(128), Color.clear);
+            glitchBars = new Image[3];
+            for (int i = 0; i < glitchBars.Length; i++)
+                glitchBars[i] = UiKit.MakeImage(screen, "Glitch", Vector2.zero, new Vector2(screen.sizeDelta.x, 10f), Color.clear);
+            signalWarning = UiKit.Bold(UiKit.MakeText(screen, "Signal", new Vector2(-320f, 245f), new Vector2(560f, 40f), 24, TextAnchor.MiddleCenter, Bad));
+            signalWarning.text = "СИГНАЛ НЕСТАБИЛЕН";
+            signalWarning.enabled = false;
+            CrtOverlay(screen);
+        }
+
+        /// <summary>Стекло кинескопа: строки развёртки и затемнение по краям.</summary>
+        static void CrtOverlay(RectTransform screen)
+        {
+            var lines = UiKit.MakeRaw(screen, "Scanlines", Vector2.zero, screen.sizeDelta, ScreenArt.Scanlines(), new Color(1f, 1f, 1f, 0.35f));
+            lines.uvRect = new Rect(0f, 0f, 1f, screen.sizeDelta.y / 4f);
+            UiKit.MakeRaw(screen, "Vignette", Vector2.zero, screen.sizeDelta, ScreenArt.Vignette(128), Color.white);
         }
 
         static string Hex(Color c) { return ColorUtility.ToHtmlStringRGB(c); }
@@ -104,14 +170,29 @@ namespace MorskoyBoy
 
         static Color HpColor(float hp01) { return hp01 > 0.6f ? Good : (hp01 > 0.35f ? Warn : Bad); }
 
+        void Awake()
+        {
+            if (blips == null || clutter == null) return;
+            blipOwner = new object[blips.Length];
+            blipTime = new float[blips.Length];
+            clutterTime = new float[clutter.Length];
+            clutterBearing = new float[clutter.Length];
+            for (int i = 0; i < blipTime.Length; i++) blipTime[i] = -99f;
+            for (int i = 0; i < clutter.Length; i++)
+            {
+                clutterTime[i] = -99f;
+                clutterBearing[i] = Random.Range(0f, 360f);
+            }
+        }
+
         void Update()
         {
             var gm = GameManager.I;
             if (gm == null || centerTitle == null) return;
+            float udt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             UpdateCenter(gm);
-            UpdateLeft();
-            UpdateRadar();
-            UpdateConsole();
+            if (blipOwner != null) UpdateRadar(udt);
+            UpdateGauge(udt);
             UpdatePlatform();
         }
 
@@ -129,13 +210,13 @@ namespace MorskoyBoy
                 for (int i = 0; i < items.Length; i++)
                 {
                     if (i > 0) sb.Append('\n');
-                    if (i == selected) sb.Append("<color=#").Append(Hex(Color.white)).Append("><b>[ ").Append(items[i]).Append(" ]</b></color>");
+                    if (i == selected) sb.Append("<color=#").Append(Hex(Color.white)).Append(">[ ").Append(items[i]).Append(" ]</color>");
                     else sb.Append("<color=#").Append(Hex(Dim)).Append(">").Append(items[i]).Append("</color>");
                 }
                 centerBody.text = sb.ToString();
                 centerFooter.text = desktop
                     ? "Стрелки ↑ ↓ — рычаг, Enter — выбрать"
-                    : "Возьмите рычаг справа боковой кнопкой, выберите пункт, нажмите курок";
+                    : "Красный рычаг справа: возьмите боковой кнопкой, выберите пункт, нажмите курок";
                 return;
             }
 
@@ -170,11 +251,15 @@ namespace MorskoyBoy
                     if (signal != null)
                         sb.Append("\n<color=#").Append(Hex(signal.Vulnerable ? Good : Warn)).Append(">").Append(signal.Status).Append("</color>");
                     enemyInfo.text = sb.ToString();
-                    if (gm.State == GameState.Transfer) centerFooter.text = "КОРАБЛЬ ПОТЕРЯН — ПЕРЕСАДКА";
+                    if (World.PlayerTraitor)
+                        centerFooter.text = "<color=#" + Hex(Bad) + ">ВЫ ОБЪЯВЛЕНЫ ИЗМЕННИКОМ — ФЛОТ ОТКРЫЛ ПО ВАМ ОГОНЬ</color>";
+                    else if (World.FriendlyDamage > 0f)
+                        centerFooter.text = "<color=#" + Hex(Warn) + ">ОГОНЬ ПО СВОИМ! Ещё попадания — и вы изменник</color>";
+                    else if (gm.State == GameState.Transfer) centerFooter.text = "КОРАБЛЬ ПОТЕРЯН — ПЕРЕСАДКА";
                     else if (gm.State == GameState.Intro)
                         centerFooter.text = desktop
                             ? "W/S — ход, A/D — руль, мышь — прицел, ЛКМ — залп, Esc — пауза"
-                            : "Стик — ход и руль · контроллер-указка — прицел · курок — залп";
+                            : "Рычаги: справа — ход, слева — руль · указка — прицел · курок — залп";
                     else centerFooter.text = "";
                     break;
                 }
@@ -199,96 +284,197 @@ namespace MorskoyBoy
             }
         }
 
-        void UpdateLeft()
+        // ---------- РЛС ----------
+
+        static bool Crossed(float from, float to, float bearing)
         {
-            Ship player = World.PlayerShip;
-            if (player != null)
+            return to >= from ? bearing > from && bearing <= to : bearing > from || bearing <= to;
+        }
+
+        /// <summary>Пеленг (0..360°, по часовой от носа) и дальность до точки.</summary>
+        static void Polar(Transform own, Vector3 world, out float bearing, out float range)
+        {
+            Vector3 to = world - own.position; to.y = 0f;
+            Vector3 fwd = own.forward; fwd.y = 0f; fwd.Normalize();
+            Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
+            bearing = Mathf.Atan2(Vector3.Dot(to, right), Vector3.Dot(to, fwd)) * Mathf.Rad2Deg;
+            if (bearing < 0f) bearing += 360f;
+            range = to.magnitude;
+        }
+
+        static Vector2 ScopePoint(float bearing, float range)
+        {
+            float a = bearing * Mathf.Deg2Rad, r = Mathf.Min(range / RadarRange, 1f) * ScopeRadius;
+            return new Vector2(-300f + Mathf.Sin(a) * r, Mathf.Cos(a) * r);
+        }
+
+        void UpdateRadar(float udt)
+        {
+            float prev = sweep;
+            sweep = Mathf.Repeat(sweep + 360f / SweepPeriod * udt, 360f);
+            radarSweep.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -sweep);
+            float now = Time.unscaledTime;
+
+            Ship own = World.PlayerShip;
+            int friends = 0, targets = 0;
+            float nearRange = float.MaxValue, nearBearing = 0f;
+            if (own != null)
             {
-                ownTitle.text = "НАШ КОРАБЛЬ: «" + player.displayName + "»";
-                ownBar.Set01(player.Hp01);
-                ownBar.FillColor = HpColor(player.Hp01);
+                for (int i = 0; i < World.Fleet.Count; i++)
+                {
+                    Ship s = World.Fleet[i];
+                    if (s == null || !s.IsAlive || s == own) continue;
+                    friends++;
+                    Paint(own.transform, s, s.transform.position, prev, now, World.PlayerTraitor ? Hostile : Friendly, 24f);
+                }
+                for (int i = 0; i < World.Enemies.Count; i++)
+                {
+                    var e = World.Enemies[i];
+                    if (e == null || !e.IsAlive) continue;
+                    targets++;
+                    var alien = e as AlienShip;
+                    float b, r;
+                    Polar(own.transform, e.AimPosition, out b, out r);
+                    if (r < nearRange) { nearRange = r; nearBearing = b; }
+                    Paint(own.transform, e, e.AimPosition, prev, now, Hostile, alien != null ? (alien.boss ? 46f : 34f) : 26f);
+                }
+            }
+
+            // Отметки гаснут за оборот развёртки — до следующего прохода луча.
+            for (int i = 0; i < blips.Length; i++)
+            {
+                Color c = blips[i].color;
+                c.a = Mathf.Exp(-(now - blipTime[i]) / (SweepPeriod * 0.55f));
+                blips[i].color = c;
+            }
+
+            // Засветка от волн у центра: чем сильнее повреждения, тем её больше и тем она ярче.
+            float damage = own != null ? 1f - own.Hp01 : 0f;
+            for (int i = 0; i < clutter.Length; i++)
+            {
+                if (Crossed(prev, sweep, clutterBearing[i]))
+                {
+                    clutterTime[i] = now;
+                    float range = Random.Range(40f, 300f + 900f * damage);
+                    clutter[i].rectTransform.anchoredPosition = ScopePoint(clutterBearing[i] + Random.Range(-3f, 3f), range);
+                    clutter[i].rectTransform.sizeDelta = Vector2.one * Random.Range(6f, 14f);
+                    clutter[i].color = new Color(Friendly.r, Friendly.g, Friendly.b, 0f);
+                    clutterBearing[i] = Random.Range(0f, 360f);
+                }
+                bool shown = i < 14 + damage * 26f;
+                Color c = clutter[i].color;
+                c.a = shown ? Mathf.Exp(-(now - clutterTime[i]) / (SweepPeriod * 0.3f)) * (0.25f + 0.5f * damage) : 0f;
+                clutter[i].color = c;
             }
 
             sb.Length = 0;
+            sb.Append("ШКАЛА    ").Append((RadarRange / 1000f).ToString("0.0")).Append(" км\n");
+            sb.Append("КОЛЬЦА   ").Append((RadarRange / 3000f).ToString("0.0")).Append(" км\n");
+            sb.Append("КУРС     ").Append(own != null ? Mathf.RoundToInt(Mathf.Repeat(own.transform.eulerAngles.y, 360f)).ToString("000") : "---").Append("°\n");
+            sb.Append("СВОИ     ").Append(friends).Append('\n');
+            sb.Append("ЦЕЛИ     <color=#").Append(Hex(Hostile)).Append('>').Append(targets).Append("</color>\n\n");
+            if (targets > 0)
+            {
+                sb.Append("БЛИЖАЙШАЯ ЦЕЛЬ\n");
+                sb.Append("  ДАЛЬН  ").Append(Mathf.RoundToInt(nearRange)).Append(" м\n");
+                sb.Append("  ПЕЛЕНГ ").Append(Mathf.RoundToInt(nearBearing).ToString("000")).Append('°');
+            }
+            else sb.Append("ЦЕЛЕЙ НЕТ");
+            radarInfo.text = sb.ToString();
+        }
+
+        /// <summary>Отметка цели: перерисовывается, только когда луч развёртки проходит по её пеленгу.</summary>
+        void Paint(Transform own, object key, Vector3 world, float prev, float now, Color color, float size)
+        {
+            float b, r;
+            Polar(own, world, out b, out r);
+            if (r > RadarRange || !Crossed(prev, sweep, b)) return;
+            int slot = -1;
+            for (int i = 0; i < blips.Length && slot < 0; i++) if (blipOwner[i] == key) slot = i;
+            for (int i = 0; i < blips.Length && slot < 0; i++) if (now - blipTime[i] > SweepPeriod * 1.5f) slot = i;
+            if (slot < 0) return;
+            blipOwner[slot] = key;
+            blipTime[slot] = now;
+            blips[slot].rectTransform.anchoredPosition = ScopePoint(b, r);
+            blips[slot].rectTransform.sizeDelta = new Vector2(size, size);
+            blips[slot].color = color;
+        }
+
+        // ---------- датчик корабля ----------
+
+        void UpdateGauge(float udt)
+        {
+            Ship ship = World.PlayerShip;
+            float hp = ship != null ? ship.Hp01 : 1f;
+            if (hp < lastHp - 0.002f) burst = 1f;               // попадание — всплеск помех
+            lastHp = hp;
+            burst = Mathf.MoveTowards(burst, 0f, udt * 1.6f);
+            shownHp = Mathf.Lerp(shownHp, hp, 1f - Mathf.Exp(-udt * 4f));
+
+            // Помехи: нет выше 85%, сильнее к нулю, плюс всплеск от попадания.
+            float k = Mathf.Clamp01((0.85f - hp) / 0.75f);
+            float n = Mathf.Clamp01(k + burst * 0.6f);
+
+            float angle = shownHp * 240f - 120f + Random.Range(-1f, 1f) * n * 6f;
+            needle.localRotation = Quaternion.Euler(0f, 0f, -angle);
+            hpText.text = Mathf.CeilToInt(hp * 100f) + "%";
+            hpText.color = HpColor(hp);
+
+            noise.uvRect = new Rect(Random.value, Random.value, 6f, 3f);
+            noise.color = new Color(0.8f, 0.9f, 0.85f, n * 0.5f);
+            float h = gaugeContent.sizeDelta.y;
+            for (int i = 0; i < glitchBars.Length; i++)
+            {
+                bool on = Random.value < n * 0.45f;
+                glitchBars[i].color = on ? new Color(0.7f, 0.85f, 0.8f, 0.12f + 0.35f * n) : Color.clear;
+                if (on)
+                {
+                    glitchBars[i].rectTransform.anchoredPosition = new Vector2(0f, Random.Range(-h * 0.5f, h * 0.5f));
+                    glitchBars[i].rectTransform.sizeDelta = new Vector2(glitchBars[i].rectTransform.sizeDelta.x, Random.Range(4f, 18f + 30f * n));
+                }
+            }
+            // Картинка дёргается и мигает; при тяжёлых повреждениях иногда гаснет совсем.
+            gaugeContent.anchoredPosition = Random.value < n * 0.3f
+                ? new Vector2(Random.Range(-1f, 1f), Random.Range(-1f, 1f)) * 12f * n
+                : Vector2.Lerp(gaugeContent.anchoredPosition, Vector2.zero, 0.5f);
+            float alpha = 1f;
+            if (Random.value < n * 0.12f) alpha -= Random.Range(0.3f, 0.8f) * n;
+            if (hp < 0.25f && Random.value < 0.02f) alpha = 0.08f;
+            gaugeGroup.alpha = alpha;
+            signalWarning.enabled = k > 0.35f && Mathf.Repeat(Time.unscaledTime, 0.8f) < 0.5f;
+
+            if (ship == null) return;
+            ShipMotor m = ship.motor;
+            MainBattery bat = ship.battery;
+            shipTitle.text = "«" + ship.displayName + "»";
+            sb.Length = 0;
+            sb.Append("ХОД      ").Append(ShipMotor.TelegraphNames[Mathf.Clamp(m.telegraph, -2, 2) + 2]).Append('\n');
+            sb.Append("СКОРОСТЬ ").Append(Mathf.RoundToInt(Mathf.Abs(m.speed) * 1.944f)).Append(" уз\n");
+            sb.Append("КУРС     ").Append(Mathf.RoundToInt(Mathf.Repeat(ship.transform.eulerAngles.y, 360f)).ToString("000")).Append("°\n");
+            int rudder = Mathf.RoundToInt(m.rudder * 30f);
+            sb.Append("РУЛЬ     ").Append(rudder == 0 ? "прямо" : (rudder < 0 ? "лево " : "право ") + Mathf.Abs(rudder) + "°").Append('\n');
+            if (!ship.IsAlive) sb.Append("ОРУДИЯ   —");
+            else if (!bat.Ready) sb.Append("ОРУДИЯ   <color=#").Append(Hex(Bad)).Append(">заряжаются ").Append(bat.ReloadLeft.ToString("0.0")).Append(" с</color>");
+            else sb.Append("ОРУДИЯ   <color=#").Append(Hex(bat.AlignedCount == bat.TurretCount ? Good : Warn)).Append(">готовы ").Append(bat.AlignedCount).Append('/').Append(bat.TurretCount).Append("</color>");
+            int toMissiles = bat.SalvosToMissiles;
+            if (toMissiles >= 0)
+                sb.Append("\nРАКЕТЫ   ").Append(toMissiles == 0 ? "<color=#" + Hex(Good) + ">готовы</color>" : "через " + (toMissiles + 1) + " залпа");
+            shipInfo.text = sb.ToString();
+
+            sb.Length = 0;
+            sb.Append("ФЛОТ\n");
             for (int i = 0; i < World.FleetNames.Count; i++)
             {
                 Ship s = i < World.Fleet.Count ? World.Fleet[i] : null;
+                if (s == ship) continue;
                 bool alive = s != null && s.IsAlive;
-                Color c = alive ? HpColor(s.Hp01) : Dim;
-                if (i > 0) sb.Append('\n');
-                sb.Append("<color=#").Append(Hex(c)).Append(">«").Append(World.FleetNames[i]).Append("»  ");
-                if (alive) sb.Append(Mathf.CeilToInt(s.Hp01 * 100f)).Append("%");
+                sb.Append("<color=#").Append(Hex(alive ? HpColor(s.Hp01) : Dim)).Append('>').Append(World.FleetNames[i]).Append("  ");
+                if (alive) sb.Append(Mathf.CeilToInt(s.Hp01 * 100f)).Append('%');
                 else sb.Append("потоплен");
-                if (alive && s == player) sb.Append("  — вы");
-                sb.Append("</color>");
+                if (alive && World.PlayerTraitor) sb.Append(" — враждебен");
+                sb.Append("</color>\n");
             }
-            fleetList.text = sb.ToString();
-        }
-
-        void UpdateRadar()
-        {
-            Ship player = World.PlayerShip;
-            for (int i = 0; i < fleetDots.Length; i++)
-            {
-                Ship s = i < World.Fleet.Count ? World.Fleet[i] : null;
-                bool show = player != null && s != null && s.IsAlive;
-                fleetDots[i].enabled = show;
-                if (!show) continue;
-                fleetDots[i].color = s == player ? Color.white : Good;
-                fleetDots[i].rectTransform.anchoredPosition = RadarPoint(player.transform, s.transform.position);
-            }
-
-            // Противник: пришельцы — крупные фиолетовые точки (босс — ещё крупнее), корабли — красные.
-            for (int i = 0; i < enemyDots.Length; i++)
-            {
-                IDamageable e = i < World.Enemies.Count ? World.Enemies[i] : null;
-                bool show = player != null && e != null && e.IsAlive;
-                enemyDots[i].enabled = show;
-                if (!show) continue;
-                var alien = e as AlienShip;
-                enemyDots[i].color = alien != null ? AlienColor : EnemyShipColor;
-                float size = alien != null ? (alien.boss ? 52f : 36f) : 24f;
-                enemyDots[i].rectTransform.sizeDelta = new Vector2(size, size);
-                enemyDots[i].rectTransform.anchoredPosition = RadarPoint(player.transform, e.AimPosition);
-            }
-        }
-
-        static Vector2 RadarPoint(Transform origin, Vector3 worldPos)
-        {
-            Vector3 to = worldPos - origin.position;
-            to.y = 0f;
-            Vector3 fwd = origin.forward; fwd.y = 0f; fwd.Normalize();
-            Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
-            Vector2 p = new Vector2(Vector3.Dot(to, right), Vector3.Dot(to, fwd)) * (RadarRadius / RadarRange);
-            if (p.magnitude > RadarRadius) p = p.normalized * RadarRadius;
-            return p;
-        }
-
-        void UpdateConsole()
-        {
-            Ship player = World.PlayerShip;
-            if (player == null) return;
-            ShipMotor m = player.motor;
-            telegraphText.text = "ХОД: " + ShipMotor.TelegraphNames[Mathf.Clamp(m.telegraph, -2, 2) + 2];
-            speedText.text = "Скорость " + Mathf.RoundToInt(Mathf.Abs(m.speed) * 1.944f) + " уз";
-            rudderBar.SetCentered(m.rudder);
-
-            MainBattery b = player.battery;
-            if (!player.IsAlive)
-            {
-                gunsText.text = "ОРУДИЯ: —";
-                gunsText.color = Dim;
-            }
-            else if (!b.Ready)
-            {
-                gunsText.text = "ПЕРЕЗАРЯДКА " + b.ReloadLeft.ToString("0.0") + " с";
-                gunsText.color = Bad;
-            }
-            else
-            {
-                gunsText.text = "ОРУДИЯ ГОТОВЫ " + b.AlignedCount + "/" + b.TurretCount;
-                gunsText.color = b.AlignedCount == b.TurretCount ? Good : Warn;
-            }
+            fleetInfo.text = sb.ToString();
         }
 
         void UpdatePlatform()

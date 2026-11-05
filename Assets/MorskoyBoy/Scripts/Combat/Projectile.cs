@@ -9,6 +9,7 @@ namespace MorskoyBoy
     public class Projectile : MonoBehaviour
     {
         Team team;
+        bool fromPlayer;   // снаряд игрока: может попасть и в союзника (огонь по своим)
         bool bolt;   // крупный медленный сгусток пришельца, а не снаряд
         float damage;
         float gravity;
@@ -16,11 +17,12 @@ namespace MorskoyBoy
         Vector3 vel;
 
         /// <summary>Запуск в точку: время полёта = дальность / скорость, вертикальная скорость подбирается под дугу.</summary>
-        public static Projectile Spawn(Team team, Vector3 from, Vector3 target, float speed, float gravity, float damage, float size, Color color)
+        public static Projectile Spawn(Team team, Vector3 from, Vector3 target, float speed, float gravity, float damage, float size, Color color, bool fromPlayer = false)
         {
             var go = Vfx.Prim(PrimitiveType.Sphere, "Projectile", World.Root, from, Vector3.one * size, Vfx.Unlit(color));
             var p = go.AddComponent<Projectile>();
             p.team = team;
+            p.fromPlayer = fromPlayer;
             p.bolt = size > 3f;
             p.damage = damage;
             p.gravity = gravity;
@@ -57,9 +59,10 @@ namespace MorskoyBoy
                 if (Physics.Linecast(prev, pos, out hit, ~0, QueryTriggerInteraction.Ignore))
                 {
                     var target = hit.collider.GetComponentInParent<IDamageable>();
-                    if (target != null && target.Team != team && target.IsAlive)
+                    if (target != null && target.IsAlive && World.CanHit(team, fromPlayer, target))
                     {
                         target.ApplyDamage(damage, hit.point, vel.normalized, false);
+                        World.ReportHit(fromPlayer, target, damage);
                         Destroy(gameObject);
                         return;
                     }

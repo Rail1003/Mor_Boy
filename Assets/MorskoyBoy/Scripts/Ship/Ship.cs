@@ -17,8 +17,10 @@ namespace MorskoyBoy
         public float hp = 1000f;
         public bool isPlayer;
         public bool heavyDamage;
-        [Tooltip("Длина корпуса, м — по ней раскладываются пожары.")]
+        [Tooltip("Длина корпуса, м — по ней раскладываются пожары и считаются столкновения.")]
         public float hullLength = 150f;
+        [Tooltip("Ширина корпуса, м — для столкновений.")]
+        public float hullBeam = 20f;
 
         public ShipMotor motor;
         public MainBattery battery;
@@ -54,6 +56,8 @@ namespace MorskoyBoy
                 Bounds bounds = rs[0].bounds;
                 foreach (var r in rs) bounds.Encapsulate(r.bounds);
                 hullLength = bounds.size.z;
+                // По габариту ширина завышена стволами бортовых башен — у кораблей она не больше 16% длины.
+                hullBeam = Mathf.Min(bounds.size.x, hullLength * 0.16f);
             }
             Init();
         }
@@ -75,21 +79,25 @@ namespace MorskoyBoy
             isPlayer = player;
             if (ai != null) ai.enabled = !player;
             if (bridgeShell != null) bridgeShell.SetActive(!player);
+            float shell;
             if (player)
             {
                 battery.reload = Balance.PlayerReload;
-                battery.damagePerShell = Balance.PlayerShellDamage;
+                shell = Balance.PlayerShellDamage;
             }
             else if (team == Team.Fleet)
             {
                 battery.reload = Balance.AllyReload;
-                battery.damagePerShell = Balance.AllyShellDamage;
+                shell = Balance.AllyShellDamage;
             }
             else
             {
                 battery.reload = Balance.EnemyReload;
-                battery.damagePerShell = Balance.EnemyShellDamage;
+                shell = Balance.EnemyShellDamage;
             }
+            battery.damagePerShell = shell * battery.FirepowerScale;
+            battery.missileEvery = Balance.MissileEvery;
+            battery.missileDamage = Balance.MissileDamage * (player ? 1f : Balance.MissileAllyScale);
             // Слой 2 (Ignore Raycast): луч прицела из рубки не упирается в собственный корабль.
             Vfx.SetLayerRecursive(transform, player ? 2 : 0);
         }
@@ -128,6 +136,14 @@ namespace MorskoyBoy
             }
 
             if (hp <= 0f) Die();
+        }
+
+        /// <summary>Столкновение с другим кораблём: гибнут оба, сразу (решает GameManager).</summary>
+        public void Collide(Vector3 point)
+        {
+            if (!IsAlive) return;
+            Vfx.Explosion(point, 45f);
+            Die();
         }
 
         void Die()

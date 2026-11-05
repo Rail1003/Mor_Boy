@@ -9,6 +9,8 @@
 | `ThirdParty/Kenney/BlasterKit` | модели бластеров (FBX) | Kenney | CC0 | пока не используется |
 | `MorskoyBoy/Resources/Audio/NavalBattle` | залпы, взрывы, всплески, ход корабля (ogg) | Iwan Gabovitch (qubodup) | CC0 | звуки (`Sfx`) |
 | `ThirdParty/ParticleSystemVFXVol1` | 5 систем частиц и шейдер Taproot/VFX Particle | Taproot | лицензия в архиве не указана | шейдер всех эффектов; ImpactBurst, TorchFire, SparkleBurst вложены в эффекты |
+| `MorskoyBoy/Resources/Fx/Portal_Blue.mp4`, `Portal_Green.mp4` | Magic Portal Loop 01 / 02 – Front, 1K MP4 | Ammar Khan, CGHEVEN (cgheven.com) | бесплатная лицензия CGHEVEN: можно в коммерческой игре, исходные файлы выкладывать нельзя — поэтому они в `.gitignore` | порталы пришельцев (`AlienPortal`) |
+| `MorskoyBoy/Resources/Fonts` | IBM Plex Mono Medium / SemiBold (TTF) | IBM, Bold Monday | SIL Open Font License 1.1 (`OFL.txt` рядом) | шрифт всех экранов и надписей мостика (`UiKit`) |
 
 Kenney и Quaternius просят (не требуют) упоминания в титрах. Из архива не взяты дубликаты форматов
 (OBJ, glTF, WAV, перекрестия 1×) и исходники `.blend` — их Unity стал бы открывать через Blender.

@@ -3,24 +3,58 @@ using UnityEngine.UI;
 
 namespace MorskoyBoy
 {
-    /// <summary>Помощники для экранов мостика: мировые Canvas со стандартным шрифтом (кириллица есть).</summary>
+    /// <summary>
+    /// Помощники для экранов мостика: мировые Canvas со шрифтом игры — IBM Plex Mono (OFL, Resources/Fonts):
+    /// моноширинный, как на экранах корабельных пультов, с кириллицей. Нет файла — встроенный шрифт.
+    /// </summary>
     public static class UiKit
     {
         public const float PixelsPerMeter = 1000f;
 
-        static Font font;
+        static Font font, bold;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { font = null; }
+        static void ResetStatics() { font = null; bold = null; }
 
         public static Font DefaultFont
         {
             get
             {
+                if (font == null) font = Resources.Load<Font>("Fonts/IBMPlexMono-Medium");
                 if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
                 if (font == null) font = Font.CreateDynamicFontFromOSFont("Arial", 32);
                 return font;
             }
+        }
+
+        /// <summary>Полужирное начертание того же шрифта — для заголовков.</summary>
+        public static Font BoldFont
+        {
+            get
+            {
+                if (bold == null) bold = Resources.Load<Font>("Fonts/IBMPlexMono-SemiBold");
+                return bold != null ? bold : DefaultFont;
+            }
+        }
+
+        public static Text Bold(Text t)
+        {
+            t.font = BoldFont;
+            return t;
+        }
+
+        /// <summary>Картинка с текстурой (шкалы, помехи, развёртка); цвет — множитель.</summary>
+        public static RawImage MakeRaw(Transform parent, string name, Vector2 pos, Vector2 size, Texture tex, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var img = go.AddComponent<RawImage>();
+            img.texture = tex;
+            img.color = color;
+            img.raycastTarget = false;
+            img.rectTransform.anchoredPosition = pos;
+            img.rectTransform.sizeDelta = size;
+            return img;
         }
 
         /// <summary>Мировой холст заданного размера в метрах. Лицевая сторона смотрит на −Z своего трансформа.</summary>

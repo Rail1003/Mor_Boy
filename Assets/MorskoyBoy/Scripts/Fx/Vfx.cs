@@ -103,6 +103,14 @@ namespace MorskoyBoy
             baseUnlit = s != null ? new Material(s) : new Material(baseLit);
         }
 
+        /// <summary>Освещаемый металл: латунь, сталь, окрашенные панели.</summary>
+        public static Material Lit(Color color, float smoothness, float metallic)
+        {
+            var m = Lit(color, smoothness);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
+            return m;
+        }
+
         /// <summary>Освещаемый матовый/глянцевый материал.</summary>
         public static Material Lit(Color color, float smoothness)
         {

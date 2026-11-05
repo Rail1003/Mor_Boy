@@ -59,7 +59,8 @@ namespace MorskoyBoy.EditorTools
             public Gun[] guns = new Gun[0];
             public bool keepTurrets;             // Simple Warships: башни со стволами уже есть в модели
             public bool autoOrient = true;
-            public Vector3? bridge;              // пол мостика вручную (проверено по картинкам из Logs/FleetPreview)
+            public Vector3? bridge;              // точка мостика вручную (проверено по картинкам); высота — не ниже крыши под рубкой
+            public string[] missiles;            // объекты модели — ракетные установки (пуск с переднего конца)
         }
 
         static readonly Def[] Ships =
@@ -69,7 +70,8 @@ namespace MorskoyBoy.EditorTools
                 guns = new[] { Parts("MK_45_gun"), Parts("MK_45_gun2") }, bridge = new Vector3(0f, 16f, 30.1f) },
             new Def { id = "Kotor", source = FleetDir + "/Kotor/Kotor-ClassFrigate.fbx", length = 96.7f, draft = 4.2f,
                 guns = new[] { Parts("AK726_turret", "AK726_cannons"), Parts("AK230_left_turret", "AK230_left_cannons"),
-                               Parts("AK230_left_turret.001", "AK230_left_cannons.001") }, bridge = new Vector3(0f, 7.2f, 5.9f) },
+                               Parts("AK230_left_turret.001", "AK230_left_cannons.001") }, bridge = new Vector3(0f, 7.2f, 5.9f),
+                missiles = new[] { "P15_front_left", "P15_front_right", "P15_back_left", "P15_back_right" } },
             // glTF-вариант загрузки Sketchfab. Mk 45 вклеена в корпус, а Mk 38 и CIWS — по нескольку установок
             // в одном меше, поэтому орудия — точки на палубе.
             new Def { id = "ArleighBurke", source = FleetDir + "/ArleighBurke/scene.gltf", length = 154f, draft = 9.3f,
@@ -153,14 +155,24 @@ namespace MorskoyBoy.EditorTools
                 int made = def.keepTurrets ? KeepTurrets(model.transform, log) : MakeGuns(def, root.transform, model.transform, hm, b.size.z, log);
                 log.Append(" башен=").Append(made);
 
-                Vector3 floor = def.bridge ?? FindBridge(hm, b.size.z, deck);
+                // Рубка игрока стоит на крыше надстройки, а не внутри неё: изнутри модели видны обрезки её стен,
+                // а рубка, утопленная в надстройку, сидит слишком низко.
+                // Мостик ищется по надстройкам без башен: возвышенная башня — не передняя стенка рубки
+                // и не крыша для неё (у линкора рубка иначе встаёт прямо на башню).
+                var roofs = new HeightMap(model.transform, b, true);
+                Vector3 floor = def.bridge ?? FindBridge(roofs, b.size.z, deck);
+                float raised = roofs.RoofUnder(floor, RoomMin, RoomMax) + 0.1f - floor.y;
+                if (raised > 0f) floor.y += raised;
                 Child(root.transform, "BridgeAnchor", floor, Quaternion.identity);
                 Child(root.transform, "AimPoint", new Vector3(0f, deck * 0.6f, 0f), Quaternion.identity);
                 var shell = Child(root.transform, "BridgeShell", Vector3.zero, Quaternion.identity);
                 int cut = CutBridgeShell(model.transform, shell, floor, GeneratedDir + "/" + def.id);
-                log.Append(" мостик=").Append(floor.ToString("F1")).Append(def.bridge.HasValue ? " (вручную)" : "")
-                   .Append(" потолок над мостиком=").Append((hm.Center(floor.z) - floor.y).ToString("F1"))
+                log.Append(" мостик=").Append(floor.ToString("F1")).Append(def.bridge.HasValue ? " (точка вручную)" : "")
+                   .Append(raised > 0f ? " поднят на крышу на " + raised.ToString("F1") + " м" : "")
                    .Append(" вырезано под мостик треугольников=").Append(cut);
+
+                int launchers = MakeLaunchers(def, root.transform, model.transform, log);
+                if (launchers > 0) log.Append(" ракетных установок=").Append(launchers);
 
                 // Коллайдеры: корпус и надстройка коробками (у Simple Warships свои).
                 if (model.GetComponentInChildren<Collider>(true) == null) AddColliders(root.transform, hm, b, deck);
@@ -364,6 +376,24 @@ namespace MorskoyBoy.EditorTools
             return true;
         }
 
+        /// <summary>
+        /// Ракетные установки: точка пуска Missile* у переднего конца каждой установки, ракета уходит вперёд
+        /// и чуть вверх. Сами установки остаются в модели — неподвижные, как и на настоящем корабле.
+        /// </summary>
+        static int MakeLaunchers(Def def, Transform root, Transform model, StringBuilder log)
+        {
+            if (def.missiles == null) return 0;
+            int n = 0;
+            foreach (var t in FindAll(model, def.missiles, log))
+            {
+                Bounds lb = PartBounds(new List<Transform> { t }, null);
+                var point = Child(root, "Missile" + (char)('A' + n), Vector3.zero, Quaternion.Euler(-12f, 0f, 0f));
+                point.position = new Vector3(lb.center.x, lb.center.y + lb.extents.y * 0.3f, lb.max.z + 1f);
+                n++;
+            }
+            return n;
+        }
+
         /// <summary>Simple Warships: «X Turret» с «X Cannons» внутри → Turret*/Barrels/Muzzle.</summary>
         static int KeepTurrets(Transform model, StringBuilder log)
         {
@@ -422,6 +452,13 @@ namespace MorskoyBoy.EditorTools
             return new Vector3(0f, floor, front - 3.4f);
         }
 
+        static bool InTurret(Transform t)
+        {
+            for (; t != null; t = t.parent)
+                if (t.name.StartsWith("Turret")) return true;
+            return false;
+        }
+
         static bool Above(HeightMap hm, float z, float span, float height)
         {
             for (float d = 0f; d <= span; d += 0.5f)
@@ -433,15 +470,18 @@ namespace MorskoyBoy.EditorTools
         /// Геометрия корабля внутри рубки и в 2 м перед её окнами переезжает в BridgeShell — у корабля игрока
         /// он скрыт, и стены модели не загораживают вид из окон (у многих моделей стены видны и изнутри).
         /// Меши режутся по треугольникам: копия без них остаётся на месте, копия только с ними — в BridgeShell.
+        /// Башни не режутся никогда: они поворачиваются и должны оставаться целыми.
         /// </summary>
         static int CutBridgeShell(Transform model, Transform shell, Vector3 floor, string meshDir)
         {
+            // Снизу — от самого пола: крыша, на которой стоит рубка, остаётся целой.
             var room = new Bounds();
-            room.SetMinMax(floor + RoomMin - Vector3.one * 0.3f, floor + RoomMax + new Vector3(0.3f, 0.3f, 2f));
+            room.SetMinMax(floor + new Vector3(RoomMin.x - 0.3f, 0.05f, RoomMin.z - 0.3f), floor + RoomMax + new Vector3(0.3f, 0.3f, 2f));
             AssetDatabase.DeleteAsset(meshDir);
             int total = 0;
             foreach (var mf in model.GetComponentsInChildren<MeshFilter>(true))
             {
+                if (InTurret(mf.transform)) continue;
                 var mesh = mf.sharedMesh;
                 var renderer = mf.GetComponent<MeshRenderer>();
                 if (mesh == null || renderer == null) continue;
@@ -577,13 +617,20 @@ namespace MorskoyBoy.EditorTools
                 pru.AddSingleGO(water);
                 pru.AddSingleGO(Vfx.Prim(PrimitiveType.Cube, "WaterBody", null, new Vector3(0f, -30.05f, 0f), new Vector3(length * 1.2f, 60f, length * 3f), waterMat));
 
-                // Дульные срезы — красные шары, рамка мостика — жёлтая, внутри интерьер мостика игрока.
+                // Дульные срезы — красные шары, точки пуска ракет — синие, рамка мостика — жёлтая,
+                // внутри интерьер мостика игрока.
                 var red = Vfx.UnlitInstance(new Color(1f, 0.15f, 0.1f, 1f));
+                var blue = Vfx.UnlitInstance(new Color(0.2f, 0.5f, 1f, 1f));
                 var yellow = Vfx.UnlitInstance(new Color(1f, 0.85f, 0.1f, 1f));
-                temp.Add(red); temp.Add(yellow);
+                temp.Add(red); temp.Add(blue); temp.Add(yellow);
+                float mark = Mathf.Max(1.5f, length * 0.012f);
                 foreach (var t in ship.GetComponentsInChildren<Transform>())
+                {
                     if (t.name == "Muzzle")
-                        pru.AddSingleGO(Vfx.Prim(PrimitiveType.Sphere, "MuzzleMark", null, t.position, Vector3.one * Mathf.Max(1.5f, length * 0.012f), red));
+                        pru.AddSingleGO(Vfx.Prim(PrimitiveType.Sphere, "MuzzleMark", null, t.position, Vector3.one * mark, red));
+                    else if (t.name.StartsWith("Missile"))
+                        pru.AddSingleGO(Vfx.Prim(PrimitiveType.Sphere, "MissileMark", null, t.position, Vector3.one * mark, blue));
+                }
                 Transform anchor = ship.transform.Find("BridgeAnchor");
                 var frame = RoomFrame(anchor.position, yellow);
                 pru.AddSingleGO(frame);
@@ -733,7 +780,8 @@ namespace MorskoyBoy.EditorTools
             readonly int nx, nz;
             readonly float[] top;
 
-            public HeightMap(Transform model, Bounds b)
+            /// <param name="withoutTurrets">Не учитывать башни Turret* (для поиска мостика по надстройкам).</param>
+            public HeightMap(Transform model, Bounds b, bool withoutTurrets = false)
             {
                 x0 = b.min.x; z0 = b.min.z;
                 nx = Mathf.CeilToInt(b.size.x / Cell) + 1;
@@ -743,6 +791,7 @@ namespace MorskoyBoy.EditorTools
 
                 foreach (var mf in model.GetComponentsInChildren<MeshFilter>(true))
                 {
+                    if (withoutTurrets && InTurret(mf.transform)) continue;
                     var mesh = mf.sharedMesh;
                     if (mesh == null) continue;
                     var m = mf.transform.localToWorldMatrix;
@@ -792,6 +841,24 @@ namespace MorskoyBoy.EditorTools
                 if (hs.Count == 0) return float.NegativeInfinity;
                 hs.Sort();
                 return hs[hs.Count / 2];
+            }
+
+            /// <summary>
+            /// Крыша под рубкой: высота, которую перекрывает три четверти площади рубки. Тонкие мачты и антенны
+            /// занимают малую долю площади и не поднимают рубку на свою верхушку.
+            /// </summary>
+            public float RoofUnder(Vector3 floor, Vector3 roomMin, Vector3 roomMax)
+            {
+                var hs = new List<float>();
+                for (float x = roomMin.x + 0.5f; x <= roomMax.x - 0.5f; x += Cell)
+                    for (float z = roomMin.z; z <= roomMax.z; z += Cell)
+                    {
+                        float h = At(floor.x + x, floor.z + z);
+                        if (!float.IsNegativeInfinity(h)) hs.Add(h);
+                    }
+                if (hs.Count == 0) return float.NegativeInfinity;
+                hs.Sort();
+                return hs[hs.Count * 3 / 4];
             }
 
             /// <summary>Высота открытой палубы: нижняя треть высот по длине (надстройки выше).</summary>

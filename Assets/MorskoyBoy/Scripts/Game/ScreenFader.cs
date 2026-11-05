@@ -24,7 +24,7 @@ namespace MorskoyBoy
 
             RectTransform mrt = UiKit.MakeCanvas("FaderMessage", head, new Vector3(0f, 0f, 1.2f), Quaternion.identity, 1.3f, 0.5f, none);
             mrt.GetComponent<Canvas>().sortingOrder = 1001;
-            fader.message = UiKit.MakeText(mrt, "Text", Vector2.zero, mrt.sizeDelta, 110, TextAnchor.MiddleCenter, Color.white);
+            fader.message = UiKit.MakeText(mrt, "Text", Vector2.zero, mrt.sizeDelta, 96, TextAnchor.MiddleCenter, Color.white);
             fader.message.enabled = false;
             fader.black.enabled = false;
             return fader;

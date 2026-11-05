@@ -196,6 +196,9 @@ namespace MorskoyBoy.EditorTools
                     SaveAsset(f.sharedMesh, f.gameObject.name, "Meshes", ".asset", saved);
                 foreach (MeshCollider c in root.GetComponentsInChildren<MeshCollider>(true))
                     SaveAsset(c.sharedMesh, c.gameObject.name, "Meshes", ".asset", saved);
+                // Нарисованные кодом картинки экранов мостика (шкала РЛС, циферблат, помехи).
+                foreach (UnityEngine.UI.RawImage img in root.GetComponentsInChildren<UnityEngine.UI.RawImage>(true))
+                    SaveAsset(img.texture, img.gameObject.name, "Textures", ".asset", saved);
             }
             SaveAsset(RenderSettings.skybox, "Skybox", "Materials", ".mat", saved);
         }

@@ -144,11 +144,18 @@ namespace MorskoyBoy
         public static int AllyCount = 3;              // раздел 6: три союзника + корабль игрока (столько ставит «Собрать сцену»; в игре — сколько их в сцене)
         public static float ShipHp = 1000f;
 
+        // Урон снаряда — для корабля с 9 стволами (3 башни × 3). У кого стволов больше, снаряд слабее,
+        // у кого меньше — сильнее: залп каждого корабля весит примерно одинаково (MainBattery.FirepowerScale).
         public static float PlayerReload = 5f;
-        public static float PlayerShellDamage = 14f;
+        public static float PlayerShellDamage = 30f;
         public static float AllyReload = 8f;
-        public static float AllyShellDamage = 4f;      // союзники стреляют слабее игрока: исход боя зависит от него
+        public static float AllyShellDamage = 12f;     // союзники стреляют слабее игрока: исход боя зависит от него
         public static float AllyInaccuracy = 70f;     // м, разброс точки прицеливания союзников
+
+        // Ракеты (у кого есть пусковые установки — «Котор»): уходят вместе с каждым N-м залпом.
+        public static int MissileEvery = 3;
+        public static float MissileDamage = 160f;     // за ракету; у союзников и врагов — MissileAllyScale от этого
+        public static float MissileAllyScale = 0.6f;
 
         public static float AlienHp = 2500f;          // прочность пришельца базовой версии (во «Вторжении» их четыре)
         public static float AttackIntervalScale = 1f; // частота атак (меньше — чаще)
@@ -163,9 +170,12 @@ namespace MorskoyBoy
 
         // Битва людей: вражеские корабли стреляют сильнее союзников, но слабее игрока.
         public static float EnemyReload = 7f;
-        public static float EnemyShellDamage = 7f;
+        public static float EnemyShellDamage = 14f;
         public static float EnemyInaccuracy = 60f;
         public static float HumansIntroTime = 6f;     // с, эскадры сходятся, прежде чем открыть огонь
+
+        // Огонь по своим: столько урона по союзникам (или один потопленный) — и игрок объявлен изменником.
+        public static float TraitorDamage = 250f;
 
         public static float ArenaRadius = 1800f;      // мягкая граница арены
     }
@@ -185,6 +195,50 @@ namespace MorskoyBoy
         public static readonly List<Ship> EnemyShips = new List<Ship>();
         public static bool BattleActive;       // враг и союзники стреляют
         public static bool FleetInvulnerable;  // после победы
+
+        // Огонь по своим: игрок может бить союзников. Набрал Balance.TraitorDamage урона или потопил
+        // союзника — изменник: флот охотится за ним, а противник его больше не трогает.
+        public static float FriendlyDamage;
+        public static int FriendlyKills;
+        public static bool PlayerTraitor;
+
+        /// <summary>Противник щадит изменника: его корабль не цель для пришельцев и вражеской эскадры.</summary>
+        public static bool SparedByEnemy(IDamageable t)
+        {
+            return PlayerTraitor && PlayerShip != null && ReferenceEquals(t, PlayerShip);
+        }
+
+        /// <summary>
+        /// Может ли выстрел стороны team поразить цель. Чужих — всегда; своих — только снаряды игрока
+        /// (огонь по своим); изменника бьёт флот, но не противник.
+        /// </summary>
+        public static bool CanHit(Team team, bool fromPlayer, IDamageable target)
+        {
+            bool targetIsPlayer = PlayerShip != null && ReferenceEquals(target, PlayerShip);
+            if (PlayerTraitor && targetIsPlayer) return team == Team.Fleet && !fromPlayer;
+            if (target.Team != team) return true;
+            return fromPlayer && !targetIsPlayer;
+        }
+
+        /// <summary>Учёт попаданий игрока по своим — после того, как урон нанесён.</summary>
+        public static void ReportHit(bool fromPlayer, IDamageable target, float amount)
+        {
+            if (!fromPlayer || target.Team != Team.Fleet || ReferenceEquals(target, PlayerShip)) return;
+            FriendlyDamage += amount;
+            if (!target.IsAlive) FriendlyKills++;
+        }
+
+        /// <summary>Уцелевшие корабли флота, кроме корабля игрока.</summary>
+        public static int AlliesAlive
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < Fleet.Count; i++)
+                    if (Fleet[i] != null && Fleet[i].IsAlive && Fleet[i] != PlayerShip) n++;
+                return n;
+            }
+        }
 
         public static int EnemiesAlive
         {
@@ -248,13 +302,13 @@ namespace MorskoyBoy
             return sum;
         }
 
-        public static Ship NearestAlive(Vector3 pos)
+        public static Ship NearestAlive(Vector3 pos, Ship exclude = null)
         {
             Ship best = null; float bestD = float.MaxValue;
             for (int i = 0; i < Fleet.Count; i++)
             {
                 var s = Fleet[i];
-                if (s == null || !s.IsAlive) continue;
+                if (s == null || !s.IsAlive || s == exclude) continue;
                 float d = (s.transform.position - pos).sqrMagnitude;
                 if (d < bestD) { bestD = d; best = s; }
             }
@@ -285,6 +339,7 @@ namespace MorskoyBoy
             Root = null; Fleet.Clear(); FleetNames.Clear(); PlayerShip = null;
             Enemies.Clear(); Aliens.Clear(); EnemyShips.Clear();
             BattleActive = false; FleetInvulnerable = false;
+            FriendlyDamage = 0f; FriendlyKills = 0; PlayerTraitor = false;
         }
     }
 }

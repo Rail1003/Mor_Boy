@@ -5,8 +5,8 @@ using UnityEngine.SceneManagement;
 
 namespace MorskoyBoy
 {
-    /// <summary>Состояния игрового цикла со схемы в разделе 5 GDD.</summary>
-    public enum GameState { Menu, Intro, Battle, Transfer, Victory, Defeat }
+    /// <summary>Состояния игрового цикла со схемы в разделе 5 GDD; Ending — альтернативная концовка изменника.</summary>
+    public enum GameState { Menu, Intro, Battle, Transfer, Victory, Defeat, Ending }
 
     public enum MenuPage { None, Main, Pause, Settings }
 
@@ -18,6 +18,9 @@ namespace MorskoyBoy
     /// 4 против 4 пришельцев базовой версии; «Битва людей» — 4 против вражеской эскадры из 4 кораблей.
     /// Корабль игрока выбирается в меню (или случайный), союзники, враги и пришельцы — случайные из каталога
     /// кораблей. Встают они в точки расстановки (ShipSlot), которые правятся прямо в сцене.
+    /// Столкнувшиеся корабли гибнут оба. Огонь по своим делает игрока изменником: флот охотится за ним,
+    /// противник щадит; концовки — «принят в ряды противника» (флот погиб, противник цел) или
+    /// «военный трибунал» (противник разбит или корабль изменника потоплен).
     /// Возврат в меню — перезагрузка сцены.
     /// </summary>
     public class GameManager : MonoBehaviour
@@ -66,7 +69,7 @@ namespace MorskoyBoy
 
         string[] items = new string[0];
         MenuPage settingsReturn = MenuPage.Main;
-        bool busy, transferRunning, stickArmed = true;
+        bool busy, transferRunning, stickArmed = true, stickSteering;
         float victoryTimer, introTimer;
 
         public string MenuTitle
@@ -192,6 +195,10 @@ namespace MorskoyBoy
             s.SetPlayer(true);
             World.PlayerShip = s;
             rig.Follow(bridge.headAnchor);
+            // Рычаги встают на ход и руль нового корабля.
+            bridge.engineLever.SetIndex(s.motor.telegraph + 2, false);
+            bridge.rudderLever.SetValue(0f);
+            stickSteering = false;
         }
 
         /// <summary>Возврат в меню — перезагрузка сцены: всё снова стоит так, как расставлено в редакторе.</summary>
@@ -428,7 +435,12 @@ namespace MorskoyBoy
         void OnShipDestroyed(Ship s)
         {
             if (s != World.PlayerShip || transferRunning) return;
-            if (State == GameState.Intro || State == GameState.Battle) StartCoroutine(TransferRoutine());
+            if (State != GameState.Intro && State != GameState.Battle) return;
+            // Изменнику пересаживаться не на что: свои корабли его не примут.
+            if (World.PlayerTraitor)
+                StartCoroutine(EndingRoutine("ВОЕННЫЙ ТРИБУНАЛ",
+                    "Ваш корабль потоплен. Вас подняли из воды и отдали под военный суд за огонь по своим.", 2.5f));
+            else StartCoroutine(TransferRoutine());
         }
 
         /// <summary>
@@ -489,10 +501,106 @@ namespace MorskoyBoy
             ReloadScene();   // экран уже тёмный — меню откроется из затемнения
         }
 
-        /// <summary>Победа: противник уничтожен целиком. Итог — на центральном мониторе.</summary>
+        /// <summary>
+        /// Альтернативная концовка изменника: затемнение, надпись, затем меню. delay — сколько секунд
+        /// ещё видно поле боя (например, как тонет корабль).
+        /// </summary>
+        IEnumerator EndingRoutine(string title, string text, float delay)
+        {
+            busy = true;
+            transferRunning = true;
+            State = GameState.Ending;
+            World.BattleActive = false;
+            HideAim();
+            Sfx.Play2D(Sfx.Alarm, 1f);
+            yield return new WaitForSeconds(delay);
+            platform.HoldNeutral(true);
+            yield return StartCoroutine(fader.Fade(1f, 1.2f));
+            fader.ShowMessage(title + "\n<size=44>" + text + "</size>");
+            yield return new WaitForSeconds(7f);
+            ReloadScene();
+        }
+
+        /// <summary>Огонь по своим: набрал порог урона по союзникам или потопил союзника — изменник.</summary>
+        void CheckTraitor()
+        {
+            if (World.PlayerTraitor) return;
+            if (World.FriendlyDamage < Balance.TraitorDamage && World.FriendlyKills == 0) return;
+            World.PlayerTraitor = true;
+            Sfx.Play2D(Sfx.Alarm, 1f);
+            HapticsAdapter.Pulse(GameSettings.LeftHanded, 1f, 0.4f);
+        }
+
+        /// <summary>
+        /// Столкновения: корпуса — прямоугольники длины × ширины в плоскости воды; пересеклись — гибнут оба.
+        /// Касается всех надводных кораблей: игрока, союзников и вражеской эскадры.
+        /// </summary>
+        void CheckCollisions()
+        {
+            collisionShips.Clear();
+            for (int i = 0; i < World.Fleet.Count; i++)
+                if (World.Fleet[i] != null && World.Fleet[i].IsAlive) collisionShips.Add(World.Fleet[i]);
+            for (int i = 0; i < World.EnemyShips.Count; i++)
+                if (World.EnemyShips[i] != null && World.EnemyShips[i].IsAlive) collisionShips.Add(World.EnemyShips[i]);
+
+            for (int i = 0; i < collisionShips.Count; i++)
+                for (int j = i + 1; j < collisionShips.Count; j++)
+                {
+                    Ship a = collisionShips[i], b = collisionShips[j];
+                    if (!a.IsAlive || !b.IsAlive || !HullsOverlap(a, b)) continue;
+                    Vector3 contact = (a.transform.position + b.transform.position) * 0.5f + Vector3.up * 6f;
+                    Sfx.PlayAt(Sfx.BigExplosion, contact, 1f);
+                    a.Collide(contact);
+                    b.Collide(contact);
+                }
+        }
+
+        readonly List<Ship> collisionShips = new List<Ship>();
+
+        /// <summary>Пересечение двух повёрнутых прямоугольников корпусов (теорема о разделяющей оси, 4 оси).</summary>
+        static bool HullsOverlap(Ship a, Ship b)
+        {
+            Vector3 d = b.transform.position - a.transform.position; d.y = 0f;
+            if (d.magnitude > (a.hullLength + b.hullLength) * 0.5f) return false;
+            Vector3 af = Flat(a.transform.forward), ar = new Vector3(af.z, 0f, -af.x);
+            Vector3 bf = Flat(b.transform.forward), br = new Vector3(bf.z, 0f, -bf.x);
+            float aL = a.hullLength * 0.46f, aB = a.hullBeam * 0.42f;
+            float bL = b.hullLength * 0.46f, bB = b.hullBeam * 0.42f;
+            foreach (var n in new[] { af, ar, bf, br })
+            {
+                float ra = Mathf.Abs(Vector3.Dot(af, n)) * aL + Mathf.Abs(Vector3.Dot(ar, n)) * aB;
+                float rb = Mathf.Abs(Vector3.Dot(bf, n)) * bL + Mathf.Abs(Vector3.Dot(br, n)) * bB;
+                if (Mathf.Abs(Vector3.Dot(d, n)) > ra + rb) return false;
+            }
+            return true;
+        }
+
+        static Vector3 Flat(Vector3 v)
+        {
+            v.y = 0f;
+            return v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.forward;
+        }
+
+        /// <summary>
+        /// Конец боя. Обычный: противник уничтожен — победа, итог на центральном мониторе.
+        /// Изменника: противник разбит — трибунал; флот погиб, а противник цел — игрока принимают к себе.
+        /// </summary>
         void CheckVictory()
         {
-            if (World.Enemies.Count == 0 || World.EnemiesAlive > 0) return;
+            bool enemyDown = World.Enemies.Count > 0 && World.EnemiesAlive == 0;
+            if (World.PlayerTraitor)
+            {
+                bool aliens = Mode != GameMode.Humans;
+                if (enemyDown)
+                    StartCoroutine(EndingRoutine("ВОЕННЫЙ ТРИБУНАЛ",
+                        (aliens ? "Пришельцы разбиты" : "Вражеская эскадра разбита") + ", но за огонь по своим вы отданы под военный суд.", 3f));
+                else if (World.AlliesAlive == 0)
+                    StartCoroutine(EndingRoutine(aliens ? "В РЯДАХ ПРИШЕЛЬЦЕВ" : "НА СТОРОНЕ ВРАГА",
+                        aliens ? "Флот Земли уничтожен. Пришельцы принимают вас в свои ряды."
+                               : "Флот уничтожен. Вражеский адмирал принимает вас в свою эскадру.", 3f));
+                return;
+            }
+            if (!enemyDown) return;
             State = GameState.Victory;
             World.BattleActive = false;
             World.FleetInvulnerable = true;
@@ -514,7 +622,6 @@ namespace MorskoyBoy
                 hum.volume = 0.06f + 0.22f * speed01;
                 hum.pitch = 0.8f + 0.5f * speed01;
             }
-            bridge.SetTelegraph(ship != null ? ship.motor.telegraph : 0);
 
             if (Page != MenuPage.None)
             {
@@ -529,6 +636,8 @@ namespace MorskoyBoy
                 case GameState.Intro:
                     introTimer += Time.deltaTime;
                     UpdatePlayerControl(ship);
+                    CheckCollisions();
+                    CheckTraitor();
                     if (IntroFinished())
                     {
                         State = GameState.Battle;
@@ -540,8 +649,15 @@ namespace MorskoyBoy
                 case GameState.Battle:
                     BattleTime += Time.deltaTime;
                     UpdatePlayerControl(ship);
+                    CheckCollisions();
+                    CheckTraitor();
                     CheckVictory();
                     if (State == GameState.Battle && input.MenuDown) Pause();
+                    break;
+
+                case GameState.Transfer:
+                    HideAim();
+                    CheckCollisions();
                     break;
 
                 case GameState.Victory:
@@ -562,7 +678,9 @@ namespace MorskoyBoy
         {
             if (ship == null || !ship.IsAlive) { HideAim(); return; }
 
-            // Стик вверх-вниз щёлкает телеграф на одно положение; влево-вправо — руль.
+            // Ход и руль задают рычаги мостика: их берут рукой. Стик двигает те же рычаги:
+            // вверх-вниз — телеграф на одно положение, влево-вправо — руль, отпущенный стик возвращает руль в ноль.
+            ControlLever engine = bridge.engineLever, rudder = bridge.rudderLever;
             Vector2 move = input.Move;
             if (Mathf.Abs(move.y) < 0.3f)
             {
@@ -571,15 +689,22 @@ namespace MorskoyBoy
             else if (stickArmed && Mathf.Abs(move.y) > 0.6f)
             {
                 stickArmed = false;
-                int next = Mathf.Clamp(ship.motor.telegraph + (move.y > 0f ? 1 : -1), -2, 2);
-                if (next != ship.motor.telegraph)
-                {
-                    ship.motor.telegraph = next;
-                    Sfx.Play2D(Sfx.Click, 0.8f);
-                    HapticsAdapter.Pulse(GameSettings.LeftHanded, 0.5f, 0.05f);
-                }
+                int before = engine.Index;
+                engine.SetIndex(before + (move.y > 0f ? 1 : -1));
+                if (engine.Index != before) HapticsAdapter.Pulse(GameSettings.LeftHanded, 0.5f, 0.05f);
             }
-            ship.motor.rudderCmd = Mathf.Abs(move.x) < 0.15f ? 0f : move.x;
+            if (Mathf.Abs(move.x) >= 0.15f)
+            {
+                rudder.SetValue(move.x);
+                stickSteering = true;
+            }
+            else if (stickSteering)
+            {
+                rudder.SetValue(0f);
+                stickSteering = false;
+            }
+            ship.motor.telegraph = engine.Index - 2;
+            ship.motor.rudderCmd = rudder.Value;
 
             // Контроллер-указка: прицельная марка на воде и на цели, башни доворачиваются за ней.
             Ray ray;

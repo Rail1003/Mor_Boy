@@ -49,3 +49,7 @@ crashlytics-build.properties
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# CGHEVEN (бесплатная лицензия запрещает выкладывать исходные файлы): видео порталов не коммитим
+Assets/MorskoyBoy/Resources/Fx/Portal_*.mp4
+Assets/MorskoyBoy/Resources/Fx/Portal_*.mp4.meta

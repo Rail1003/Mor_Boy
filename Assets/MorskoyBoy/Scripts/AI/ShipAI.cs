@@ -6,7 +6,8 @@ namespace MorskoyBoy
     /// <summary>
     /// ИИ надводного корабля (раздел 6 GDD): союзник или враг в «Битве людей». На старте идёт строем,
     /// затем держится на дистанции боя от ближайшей цели другой стороны, медленно маневрирует по точкам
-    /// вокруг неё и стреляет сам — реже и слабее игрока. Сложного ИИ нет намеренно.
+    /// вокруг неё и стреляет сам — реже и слабее игрока. Если игрок объявлен изменником, союзники
+    /// переключаются на него. Сложного ИИ нет намеренно.
     /// Когда на корабль пересаживается игрок, компонент выключается.
     /// </summary>
     public class ShipAI : MonoBehaviour
@@ -38,7 +39,12 @@ namespace MorskoyBoy
             MainBattery battery = ship.battery;
             bool fleet = ship.Team == Team.Fleet;
             Vector3 me = ship.transform.position; me.y = 0f;
-            IDamageable target = fleet ? World.NearestEnemy(me) : (IDamageable)World.NearestAlive(me);
+            // Изменника флот топит в первую очередь, а противник его не трогает.
+            Ship player = World.PlayerShip;
+            bool hunt = fleet && World.PlayerTraitor && player != null && player.IsAlive && player != ship;
+            IDamageable target = hunt ? player
+                : fleet ? World.NearestEnemy(me)
+                : World.NearestAlive(me, World.PlayerTraitor ? player : null);
 
             if (target == null)
             {

@@ -57,6 +57,8 @@ namespace MorskoyBoy
         [SerializeField] bool shaped;
 
         float size = 1f, damageScale = 1f, attackScale = 1f, hover = BaseHover, keepRange = BaseKeepRange;
+        const float EmergeDistance = 160f;   // м, на сколько корабль выдвигается из портала
+        Vector3 portalFlat, emergeDir, fullScale = Vector3.one;
         Material glowMat;
         AudioSource beamLoop;
         Vector3 flatPos;
@@ -137,7 +139,8 @@ namespace MorskoyBoy
         }
 
         /// <summary>
-        /// Начало боя: прочность и сила по режиму, корабль поднимается из воды там, где поставлен, носом к флоту.
+        /// Начало боя: прочность и сила по режиму; на месте корабля раскрывается портал, и корабль выходит
+        /// из него носом к флоту.
         /// Вызывать после того, как флот расставлен.
         /// </summary>
         public void Begin(float damageMultiplier, float attackIntervalMultiplier)
@@ -163,12 +166,21 @@ namespace MorskoyBoy
             }
 
             flatPos = new Vector3(transform.position.x, 0f, transform.position.z);
-            height = -45f * size;
+            height = hover;
             Vector3 fromFleet = flatPos - World.FleetCentroid();
             theta0 = Mathf.Atan2(fromFleet.x, fromFleet.z) * Mathf.Rad2Deg;
             yaw = shaped ? theta0 + 180f : 0f;
             transform.position = new Vector3(flatPos.x, height, flatPos.z);
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            // Свой портал на месте корабля, лицом к флоту; у босса — крупнее и зелёный.
+            portalFlat = flatPos;
+            emergeDir = fromFleet.sqrMagnitude > 1f ? -fromFleet.normalized : Vector3.back;
+            fullScale = transform.localScale;
+            transform.localScale = fullScale * 0.02f;
+            AlienPortal.Spawn(new Vector3(flatPos.x, hover, flatPos.z), emergeDir, 240f * size,
+                boss ? "Portal_Green" : "Portal_Blue", boss ? new Color(0.4f, 1f, 0.3f) : PhaseColors[0],
+                1.5f, IntroTime - 3f, 1.5f);
         }
 
         public void ApplyDamage(float amount, Vector3 worldPoint, Vector3 fromDirection, bool silent)
@@ -205,15 +217,20 @@ namespace MorskoyBoy
                 return;
             }
 
-            // --- появление: поднимается из воды, управление у игрока уже есть, враг ещё не стреляет ---
+            // --- появление: выходит из своего портала — растёт из точки в кольце и выдвигается к флоту;
+            //     управление у игрока уже есть, враг ещё не стреляет ---
             if (!IntroDone)
             {
                 introT += dt;
-                height = Mathf.Lerp(-45f * size, hover, Mathf.SmoothStep(0f, 1f, introT / IntroTime));
+                float e = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.2f, IntroTime - 1.5f, introT));
+                transform.localScale = fullScale * Mathf.Lerp(0.02f, 1f, e);
+                flatPos = portalFlat + emergeDir * (EmergeDistance * size * e);
+                height = hover;
                 if (introT >= IntroTime)
                 {
                     IntroDone = true;
                     attackTimer = 3f;
+                    transform.localScale = fullScale;
                 }
             }
             else
@@ -313,9 +330,9 @@ namespace MorskoyBoy
 
         Ship PickTarget()
         {
-            // Доля атак по игроку — третье число сложности.
+            // Доля атак по игроку — третье число сложности. Изменника пришельцы не трогают.
             Ship player = World.PlayerShip;
-            bool playerOk = player != null && player.IsAlive;
+            bool playerOk = player != null && player.IsAlive && !World.PlayerTraitor;
             if (playerOk && UnityEngine.Random.value < Balance.PlayerFocus) return player;
             Ship other = World.RandomAlive(player);
             if (other != null) return other;
@@ -367,7 +384,7 @@ namespace MorskoyBoy
                 for (int i = 0; i < World.Fleet.Count; i++)
                 {
                     Ship s = World.Fleet[i];
-                    if (s != null && s.IsAlive) Bolt(s, 22f * damageScale, 40f);
+                    if (s != null && s.IsAlive && !World.SparedByEnemy(s)) Bolt(s, 22f * damageScale, 40f);
                 }
                 Vfx.Flash(emitter.position, 60f * size, PhaseColors[Phase - 1]);
                 yield return new WaitForSeconds(0.6f);
@@ -433,7 +450,7 @@ namespace MorskoyBoy
                 for (int i = 0; i < World.Fleet.Count; i++)
                 {
                     Ship s = World.Fleet[i];
-                    if (s == null || !s.IsAlive) continue;
+                    if (s == null || !s.IsAlive || World.SparedByEnemy(s)) continue;
                     Vector3 d = s.transform.position - p; d.y = 0f;
                     if (d.magnitude > reach) continue;
                     s.ApplyDamage(100f * damageScale * dt, s.AimPosition, (p - origin).normalized, true);
@@ -485,7 +502,7 @@ namespace MorskoyBoy
             for (int i = 0; i < World.Fleet.Count; i++)
             {
                 Ship s = World.Fleet[i];
-                if (s == null || !s.IsAlive) continue;
+                if (s == null || !s.IsAlive || World.SparedByEnemy(s)) continue;
                 Vector3 predicted = s.transform.position + s.transform.forward * s.motor.speed * delay;
                 BombardMarker.Spawn(predicted, 70f, delay, 90f * damageScale, PhaseColors[Phase - 1]);
             }
