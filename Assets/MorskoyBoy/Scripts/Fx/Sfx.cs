@@ -12,7 +12,7 @@ namespace MorskoyBoy
         const int Rate = 44100;
         const string Recorded = "Audio/NavalBattle/";
 
-        public static AudioClip Boom, Hit, BigExplosion, Alarm, Hum, Charge, Beam, Click, Splash;
+        public static AudioClip Boom, Hit, BigExplosion, Alarm, Warning, Hum, Charge, Beam, Click, Splash;
         public static AudioClip[] Splashes = new AudioClip[0];
         static AudioSource ui;
 
@@ -186,6 +186,19 @@ namespace MorskoyBoy
                 alarm[i] = Mathf.Sign(Mathf.Sin(2f * Mathf.PI * f * t)) * 0.25f * env;
             }
             Alarm = Make("Alarm", alarm);
+
+            // Предупреждение о зоне поражения: три коротких высоких сигнала, как у системы предупреждения об облучении.
+            int wn = (int)(0.5f * Rate);
+            var warning = new float[wn];
+            for (int i = 0; i < wn; i++)
+            {
+                float t = i / (float)Rate;
+                float local = Mathf.Repeat(t, 0.16f);
+                if (t > 0.48f || local > 0.09f) continue;
+                float env = Mathf.Min(1f, Mathf.Min(local, 0.09f - local) * 200f);
+                warning[i] = (Mathf.Sin(2f * Mathf.PI * 1250f * t) * 0.7f + Mathf.Sin(2f * Mathf.PI * 2500f * t) * 0.15f) * 0.3f * env;
+            }
+            Warning = Make("Warning", warning);
 
             // Гул машин: частоты кратны 0,5 Гц, чтобы 2-секундная петля замыкалась без щелчка.
             int hn = 2 * Rate;

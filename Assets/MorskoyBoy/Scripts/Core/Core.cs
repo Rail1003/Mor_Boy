@@ -166,7 +166,7 @@ namespace MorskoyBoy
         // Финальный босс: тот же пришелец, но крупнее, прочнее и злее (числа игрой не проверены).
         public static float BossHp = 16000f;
         public static float BossScale = 2.2f;         // во сколько раз больше базового
-        public static float BossDamageScale = 1.6f;
+        public static float BossDamageScale = 1.2f;   // было 1,6 — босс топил весь флот слишком легко
 
         // Битва людей: вражеские корабли стреляют сильнее союзников, но слабее игрока.
         public static float EnemyReload = 7f;

@@ -42,6 +42,28 @@ namespace MorskoyBoy
             return p;
         }
 
+        /// <summary>
+        /// Ускорение для стрельбы навесом: снаряд со скоростью speed по горизонтали входит в воду под углом
+        /// descentDeg — круто сверху, поэтому бьёт туда, где отмечена зона, а не в борт корабля перед ней.
+        /// </summary>
+        public static float LobGravity(Vector3 from, Vector3 target, float speed, float descentDeg, float minGravity)
+        {
+            Vector3 flat = target - from;
+            flat.y = 0f;
+            float t = Mathf.Max(0.8f, flat.magnitude / speed);
+            float vh = flat.magnitude / t;
+            float g = 2f * ((target.y - from.y) / t + Mathf.Tan(descentDeg * Mathf.Deg2Rad) * vh) / t;
+            return Mathf.Max(minGravity, g);
+        }
+
+        /// <summary>Время полёта до точки — как его считает Spawn.</summary>
+        public static float FlightTime(Vector3 from, Vector3 target, float speed)
+        {
+            Vector3 flat = target - from;
+            flat.y = 0f;
+            return Mathf.Max(0.8f, flat.magnitude / speed);
+        }
+
         void Update()
         {
             float dt = Time.deltaTime;

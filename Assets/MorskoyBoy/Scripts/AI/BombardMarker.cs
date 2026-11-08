@@ -3,19 +3,16 @@ using UnityEngine;
 namespace MorskoyBoy
 {
     /// <summary>
-    /// Бомбардировка босса: на воде загорается кольцо-метка, через несколько секунд в него бьёт удар сверху.
-    /// Метка ставится туда, где корабль окажется, если не сменит курс, — уйти можно манёвром.
+    /// Бомбардировка босса: на воде загорается зона поражения (она же видна на РЛС), через несколько секунд
+    /// в неё бьёт удар сверху. Зона ставится туда, где корабль окажется, если не сменит курс и ход, —
+    /// уйти можно манёвром: под удар попадает корабль, центр которого к удару в круге.
     /// </summary>
     public class BombardMarker : MonoBehaviour
     {
-        const int Segments = 48;
-
-        LineRenderer ring;
         Vector3 center;
-        Color color;
         float radius, damage, delay, t;
 
-        public static void Spawn(Vector3 flatCenter, float radius, float delay, float damage, Color color)
+        public static void Spawn(Vector3 flatCenter, float radius, float delay, float damage, Ship target)
         {
             var go = new GameObject("BombardMarker");
             if (World.Root != null) go.transform.SetParent(World.Root, false);
@@ -24,29 +21,12 @@ namespace MorskoyBoy
             m.radius = radius;
             m.delay = delay;
             m.damage = damage;
-            m.color = color;
-            m.ring = go.AddComponent<LineRenderer>();
-            m.ring.useWorldSpace = true;
-            m.ring.loop = true;
-            m.ring.positionCount = Segments;
-            m.ring.sharedMaterial = Vfx.Unlit(Color.white);
-            for (int i = 0; i < Segments; i++)
-            {
-                float a = i * 2f * Mathf.PI / Segments;
-                m.ring.SetPosition(i, m.center + new Vector3(Mathf.Cos(a) * radius, 1.5f, Mathf.Sin(a) * radius));
-            }
+            DangerZone.Circle(m.center, radius, delay, 0.3f, target, true);
         }
 
         void Update()
         {
             t += Time.deltaTime;
-            // Пульс всё чаще к моменту удара.
-            float k = Mathf.Clamp01(t / delay);
-            float pulse = 0.5f + 0.5f * Mathf.Sin(t * Mathf.Lerp(6f, 30f, k));
-            Color c = Color.Lerp(color, Color.white, pulse * k);
-            ring.startColor = c;
-            ring.endColor = c;
-            ring.startWidth = ring.endWidth = Mathf.Lerp(3f, 8f, k);
             if (t < delay) return;
 
             Vfx.Explosion(center + Vector3.up * 6f, radius * 1.2f);

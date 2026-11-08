@@ -84,8 +84,11 @@ namespace MorskoyBoy
             AlignedCount = aligned;
         }
 
-        /// <summary>Залп из всех наведённых башен. false — не готовы или ни одна башня не навелась.</summary>
-        public bool Fire()
+        /// <summary>
+        /// Залп из всех наведённых башен. false — не готовы или ни одна башня не навелась.
+        /// descentDeg &gt; 0 — навесом, с таким углом падения (враги бьют так по отмеченной зоне).
+        /// </summary>
+        public bool Fire(float descentDeg = 0f)
         {
             if (!Ready || !HasAim || AlignedCount == 0 || ship == null || !ship.IsAlive) return false;
 
@@ -102,7 +105,8 @@ namespace MorskoyBoy
                     Vector2 r = Random.insideUnitCircle * spread;
                     Vector3 target = AimPoint + new Vector3(r.x, 0f, r.y);
                     Vector3 from = muzzlePos + t.muzzle.right * ((k - (shellsPerTurret - 1) * 0.5f) * 2.7f);
-                    Projectile.Spawn(ship.Team, from, target, shellSpeed, shellGravity, damagePerShell, 1.4f, ShellColor, ship.isPlayer);
+                    float g = descentDeg > 0f ? Projectile.LobGravity(from, target, shellSpeed, descentDeg, shellGravity) : shellGravity;
+                    Projectile.Spawn(ship.Team, from, target, shellSpeed, g, damagePerShell, 1.4f, ShellColor, ship.isPlayer);
                 }
                 Vfx.MuzzleFlash(muzzlePos, dir);
                 sumDir += dir;

@@ -15,6 +15,9 @@ namespace MorskoyBoy
             { "ПОЛНЫЙ НАЗАД", "МАЛЫЙ НАЗАД", "СТОП", "МАЛЫЙ ВПЕРЁД", "ПОЛНЫЙ ВПЕРЁД" };
         static readonly float[] TelegraphFactor = { -0.45f, -0.2f, 0f, 0.5f, 1f };
 
+        /// <summary>Доля полного хода для положения телеграфа −2..2 (минус — назад).</summary>
+        public static float SpeedFactor(int telegraph) { return TelegraphFactor[Mathf.Clamp(telegraph, -2, 2) + 2]; }
+
         [Header("Команды")]
         [Tooltip("Машинный телеграф: -2 полный назад … 0 стоп … +2 полный вперёд.")]
         public int telegraph;

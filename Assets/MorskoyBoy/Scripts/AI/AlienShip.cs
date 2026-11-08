@@ -339,102 +339,156 @@ namespace MorskoyBoy
             return playerOk ? player : null;
         }
 
-        /// <summary>Сгусток по кораблю с половинным упреждением: манёвр за время полёта уводит из-под удара.</summary>
-        void Bolt(Ship target, float damage, float spread)
+        // ---------- зоны поражения ----------
+
+        const float BoltSpeed = 90f;
+        const float BoltDescent = 40f;   // град: сгусток падает в зону круто сверху
+
+        // Зоны, в которые ещё не выстрелили: гибель пришельца их гасит.
+        readonly List<DangerZone> armed = new List<DangerZone>();
+
+        DangerZone Arm(DangerZone z) { armed.Add(z); return z; }
+
+        void Disarm(DangerZone z) { if (z != null) armed.Remove(z); }
+
+        /// <summary>
+        /// Круг на воде там, где цель окажется к приходу удара, если не сменит курс и ход:
+        /// через delay с вылетит первый сгусток, залп продлится spread с.
+        /// </summary>
+        DangerZone BoltZone(Ship target, float delay, float spread, float radius)
         {
-            const float boltSpeed = 90f;
             Vector3 from = emitter.position;
-            Vector3 tp = target.AimPosition;
-            Vector3 flat = tp - from; flat.y = 0f;
-            float flight = flat.magnitude / boltSpeed;
-            Vector3 lead = target.transform.forward * target.motor.speed * flight * 0.5f;
-            Vector2 r = UnityEngine.Random.insideUnitCircle * spread;
-            Projectile.Spawn(Team.Enemy, from, tp + lead + new Vector3(r.x, 0f, r.y), boltSpeed, 0.4f, damage, 6f * Mathf.Sqrt(size), PhaseColors[Phase - 1]);
+            float flight = Projectile.FlightTime(from, target.transform.position, BoltSpeed);
+            Vector3 p = DangerZone.Predict(target, delay + spread * 0.5f + flight);
+            flight = Projectile.FlightTime(from, p, BoltSpeed);
+            p = DangerZone.Predict(target, delay + spread * 0.5f + flight);
+            return Arm(DangerZone.Circle(p, radius, delay + flight, spread, target));
         }
 
-        /// <summary>Залп сгустков: несколько медленных светящихся снарядов по одному кораблю. Уйти — сменить курс или ход.</summary>
+        /// <summary>Сгусток в зону: падает навесом в случайную точку круга.</summary>
+        void Bolt(DangerZone zone, float damage)
+        {
+            Vector3 from = emitter.position;
+            Vector2 r = UnityEngine.Random.insideUnitCircle * (zone.Radius * 0.8f);
+            Vector3 target = zone.Center + new Vector3(r.x, 0f, r.y);
+            float g = Projectile.LobGravity(from, target, BoltSpeed, BoltDescent, 0.4f);
+            Projectile.Spawn(Team.Enemy, from, target, BoltSpeed, g, damage, 6f * Mathf.Sqrt(size), PhaseColors[Phase - 1]);
+        }
+
+        /// <summary>Залп сгустков: зона на воде, через полторы секунды — пять сгустков в неё. Уйти — сменить курс или ход.</summary>
         IEnumerator Volley()
         {
+            const float charge = 1.5f, gap = 0.25f;
+            const int shots = 5;
             Status = "ЗАЛП";
             glowTarget = 1f;
             Sfx.PlayAt(Sfx.Charge, transform.position, 0.6f);
-            yield return new WaitForSeconds(1.5f);
 
             Ship target = PickTarget();
-            for (int i = 0; i < 5; i++)
+            DangerZone zone = target != null ? BoltZone(target, charge, gap * (shots - 1), 34f * Mathf.Sqrt(size)) : null;
+            yield return new WaitForSeconds(charge);
+            if (zone == null) yield break;
+
+            Disarm(zone);
+            for (int i = 0; i < shots; i++)
             {
-                if (target == null || !target.IsAlive) target = PickTarget();
-                if (target == null) break;
-                Bolt(target, 30f * damageScale, 28f);
+                Bolt(zone, 30f * damageScale);
                 Vfx.Flash(emitter.position, 40f * size, PhaseColors[Phase - 1]);
-                yield return new WaitForSeconds(0.25f);
+                yield return new WaitForSeconds(gap);
             }
         }
 
-        /// <summary>Босс: веерный залп — три волны сгустков сразу по всем кораблям флота.</summary>
+        /// <summary>Босс: веерный залп — зона у каждого корабля флота, затем три волны сгустков в них.</summary>
         IEnumerator FanVolley()
         {
-            Status = "ВЕЕРНЫЙ ЗАЛП";
+            const float charge = 1.2f, gap = 0.6f;
+            const int waves = 3;
+            Status = "ВЕЕРНЫЙ ЗАЛП — СМЕНИТЕ КУРС";
             glowTarget = 1f;
             Sfx.PlayAt(Sfx.Charge, transform.position, 0.8f);
-            yield return new WaitForSeconds(1.2f);
 
-            for (int wave = 0; wave < 3; wave++)
+            var zones = new List<DangerZone>();
+            for (int i = 0; i < World.Fleet.Count; i++)
             {
-                for (int i = 0; i < World.Fleet.Count; i++)
-                {
-                    Ship s = World.Fleet[i];
-                    if (s != null && s.IsAlive && !World.SparedByEnemy(s)) Bolt(s, 22f * damageScale, 40f);
-                }
+                Ship s = World.Fleet[i];
+                if (s != null && s.IsAlive && !World.SparedByEnemy(s)) zones.Add(BoltZone(s, charge, gap * (waves - 1), 44f));
+            }
+            yield return new WaitForSeconds(charge);
+
+            for (int i = 0; i < zones.Count; i++) Disarm(zones[i]);
+            for (int wave = 0; wave < waves; wave++)
+            {
+                for (int i = 0; i < zones.Count; i++) Bolt(zones[i], 22f * damageScale);
                 Vfx.Flash(emitter.position, 60f * size, PhaseColors[Phase - 1]);
-                yield return new WaitForSeconds(0.6f);
+                yield return new WaitForSeconds(gap);
             }
         }
 
         /// <summary>
-        /// Луч: зарядка (враг уязвим), затем луч ведёт по воде поперёк строя. Уйти — выйти с линии луча.
-        /// Двойной луч босса: два луча идут навстречу друг другу по двум целям.
+        /// Луч: зарядка (враг уязвим) и полоса на воде поперёк курса цели — там, где цель будет, когда луч
+        /// пройдёт по полосе. Курсом из неё не уйти, только ходом: застопорить машину или дать полный.
+        /// Двойной луч босса: две полосы по двум целям, лучи идут навстречу друг другу.
         /// </summary>
         IEnumerator BeamAttack(bool twin)
         {
+            const float charge = 3.5f, duration = 5.4f;
             Status = twin ? "ЗАРЯДКА ДВОЙНОГО ЛУЧА — УЯЗВИМ" : "ЗАРЯДКА ЛУЧА — УЯЗВИМ";
             Vulnerable = true;
             glowTarget = 1f;
             Sfx.PlayAt(Sfx.Charge, transform.position, 0.8f);
 
+            float reach = BeamReach;
             Ship first = PickTarget();
             Ship second = twin ? World.RandomAlive(first) : null;
             Vector3 a1, b1, a2 = Vector3.zero, b2 = Vector3.zero;
-            SweepLine(first, false, out a1, out b1);
-            if (twin) SweepLine(second != null ? second : first, true, out a2, out b2);
+            SweepLine(first, false, charge + duration * 0.5f, out a1, out b1);
+            DangerZone z1 = Arm(DangerZone.Strip(a1, b1, reach, charge, duration, first)), z2 = null;
+            if (twin)
+            {
+                Ship t2 = second != null ? second : first;
+                SweepLine(t2, true, charge + duration * 0.5f, out a2, out b2);
+                z2 = Arm(DangerZone.Strip(a2, b2, reach, charge, duration, t2));
+            }
 
-            yield return new WaitForSeconds(3f);
+            yield return new WaitForSeconds(charge);
 
             Vulnerable = false;
             Status = twin ? "ДВОЙНОЙ ЛУЧ" : "ЛУЧ";
             beamLoop = Sfx.Loop(Sfx.Beam, transform, 0.8f, true);
-            const float duration = 5.4f;
-            StartCoroutine(Sweep(beam, a1, b1, duration));
-            if (twin) StartCoroutine(Sweep(beam2, a2, b2, duration));
+            StartCoroutine(Sweep(beam, a1, b1, duration, z1));
+            if (twin) StartCoroutine(Sweep(beam2, a2, b2, duration, z2));
             yield return new WaitForSeconds(duration);
             StopBeam();
         }
 
-        void SweepLine(Ship target, bool reverse, out Vector3 a, out Vector3 b)
+        float BeamReach { get { return 50f * Mathf.Sqrt(size); } }
+
+        /// <summary>Полоса луча: поперёк курса цели через её место к моменту, когда луч дойдёт до середины.</summary>
+        void SweepLine(Ship target, bool reverse, float crossIn, out Vector3 a, out Vector3 b)
         {
-            Vector3 targetPos = target != null ? target.transform.position : World.FleetCentroid();
-            targetPos.y = 0f;
-            Vector3 toTarget = targetPos - flatPos; toTarget.y = 0f;
-            Vector3 across = Vector3.Cross(Vector3.up, toTarget.normalized);
+            Vector3 targetPos, across;
+            if (target != null)
+            {
+                float heading;
+                targetPos = DangerZone.Predict(target, crossIn, out heading);
+                across = Quaternion.Euler(0f, heading + 90f, 0f) * Vector3.forward;
+            }
+            else
+            {
+                targetPos = World.FleetCentroid();
+                targetPos.y = 0f;
+                Vector3 toTarget = targetPos - flatPos; toTarget.y = 0f;
+                across = Vector3.Cross(Vector3.up, toTarget.sqrMagnitude > 1f ? toTarget.normalized : Vector3.forward);
+            }
             if (UnityEngine.Random.value < 0.5f != reverse) across = -across;
             a = targetPos - across * 380f;
             b = targetPos + across * 380f;
         }
 
-        IEnumerator Sweep(LineRenderer line, Vector3 a, Vector3 b, float duration)
+        IEnumerator Sweep(LineRenderer line, Vector3 a, Vector3 b, float duration, DangerZone zone)
         {
             line.enabled = true;
-            float t = 0f, steam = 0f, reach = 50f * Mathf.Sqrt(size);
+            float t = 0f, steam = 0f, reach = BeamReach;
             while (t < duration && IsAlive)
             {
                 float dt = Time.deltaTime;
@@ -443,6 +497,8 @@ namespace MorskoyBoy
                 Vector3 origin = emitter.position;
                 line.SetPosition(0, origin);
                 line.SetPosition(1, p);
+                // Пройденная лучом часть полосы гаснет.
+                if (zone != null) zone.SetStripStart(p);
 
                 steam -= dt;
                 if (steam <= 0f) { steam = 0.12f; Vfx.Splash(p, 14f * Mathf.Sqrt(size)); }
@@ -461,6 +517,7 @@ namespace MorskoyBoy
                 yield return null;
             }
             line.enabled = false;
+            Disarm(zone);
         }
 
         void StopBeam()
@@ -490,21 +547,22 @@ namespace MorskoyBoy
             }
         }
 
-        /// <summary>Босс: бомбардировка — метки на воде там, где корабли будут через 3,5 с; затем удар сверху.</summary>
+        /// <summary>
+        /// Босс: бомбардировка — зоны на воде там, где корабли будут через 6,5 с, если не сменят курс и ход;
+        /// затем удар сверху. Корабль уходит, если его центр к удару вне круга.
+        /// </summary>
         IEnumerator Bombard()
         {
-            Status = "БОМБАРДИРОВКА — СМЕНИТЕ КУРС";
+            Status = "БОМБАРДИРОВКА — СМЕНИТЕ КУРС И ХОД";
             glowTarget = 1f;
             Sfx.PlayAt(Sfx.Charge, transform.position, 0.8f);
-            yield return new WaitForSeconds(1f);
 
-            const float delay = 3.5f;
+            const float delay = 6.5f;
             for (int i = 0; i < World.Fleet.Count; i++)
             {
                 Ship s = World.Fleet[i];
                 if (s == null || !s.IsAlive || World.SparedByEnemy(s)) continue;
-                Vector3 predicted = s.transform.position + s.transform.forward * s.motor.speed * delay;
-                BombardMarker.Spawn(predicted, 70f, delay, 90f * damageScale, PhaseColors[Phase - 1]);
+                BombardMarker.Spawn(DangerZone.Predict(s, delay), 55f, delay, 90f * damageScale, s);
             }
             yield return new WaitForSeconds(delay);
         }
@@ -519,6 +577,9 @@ namespace MorskoyBoy
             Vulnerable = false;
             Status = "УНИЧТОЖЕН";
             StopAllCoroutines();
+            // Удары, в которые ещё не выстрелили, не придут — их зоны гаснут.
+            for (int i = 0; i < armed.Count; i++) if (armed[i] != null) armed[i].Cancel();
+            armed.Clear();
             StopBeam();
             var handler = Destroyed;
             if (handler != null) handler(this);

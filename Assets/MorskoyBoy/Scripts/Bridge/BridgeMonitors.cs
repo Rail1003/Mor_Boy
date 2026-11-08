@@ -170,8 +170,128 @@ namespace MorskoyBoy
 
         static Color HpColor(float hp01) { return hp01 > 0.6f ? Good : (hp01 > 0.35f ? Warn : Bad); }
 
+        // ---------- зоны поражения на РЛС ----------
+        // Слой создаётся в игре (пересобирать сцену не нужно): над шкалой, под развёрткой; видна только шкала.
+        const int CircleMarks = 24, StripMarks = 6, ShockMarks = 4;
+        static readonly Vector2 ScopeCenter = new Vector2(-300f, 0f);
+        RectTransform zoneLayer;
+        RawImage[] zoneFill, zoneRing, shockMarks;
+        Image[] stripMarks;
+        Texture2D zoneDot, zoneRingTex, shockRingTex;
+
+        void BuildZoneLayer()
+        {
+            Transform screen = radarSweep.transform.parent;
+            zoneLayer = UiKit.MakeGroup(screen, "DangerZones");
+            zoneLayer.anchoredPosition = ScopeCenter;
+            zoneLayer.sizeDelta = Vector2.one * ScopeRadius * 2f;
+            zoneLayer.gameObject.AddComponent<RectMask2D>();
+            zoneLayer.SetSiblingIndex(radarSweep.transform.GetSiblingIndex());
+
+            zoneDot = ScreenArt.Dot(64);
+            zoneRingTex = ScreenArt.Ring(64, 6f);
+            shockRingTex = ScreenArt.Ring(512, 4f);
+            stripMarks = new Image[StripMarks];
+            for (int i = 0; i < StripMarks; i++) stripMarks[i] = UiKit.MakeImage(zoneLayer, "ZoneStrip", Vector2.zero, Vector2.one, Color.clear);
+            zoneFill = new RawImage[CircleMarks];
+            zoneRing = new RawImage[CircleMarks];
+            for (int i = 0; i < CircleMarks; i++)
+            {
+                zoneFill[i] = UiKit.MakeRaw(zoneLayer, "ZoneFill", Vector2.zero, Vector2.one, zoneDot, Color.clear);
+                zoneRing[i] = UiKit.MakeRaw(zoneLayer, "ZoneRing", Vector2.zero, Vector2.one, zoneRingTex, Color.clear);
+            }
+            shockMarks = new RawImage[ShockMarks];
+            for (int i = 0; i < ShockMarks; i++) shockMarks[i] = UiKit.MakeRaw(zoneLayer, "ShockRing", Vector2.zero, Vector2.one, shockRingTex, Color.clear);
+        }
+
+        void OnDestroy()
+        {
+            if (zoneDot != null) Destroy(zoneDot);
+            if (zoneRingTex != null) Destroy(zoneRingTex);
+            if (shockRingTex != null) Destroy(shockRingTex);
+        }
+
+        /// <summary>Точка мира на шкале РЛС в координатах слоя зон (центр — свой корабль, вверх — нос).</summary>
+        static Vector2 ScopeLocal(Transform own, Vector3 world)
+        {
+            Vector3 to = world - own.position; to.y = 0f;
+            Vector3 fwd = own.forward; fwd.y = 0f; fwd.Normalize();
+            Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
+            return new Vector2(Vector3.Dot(to, right), Vector3.Dot(to, fwd)) * (ScopeRadius / RadarRange);
+        }
+
+        static Color Alpha(Color c, float a) { c.a = a; return c; }
+
+        /// <summary>
+        /// Зоны поражения на шкале: видны всё время, не только под лучом развёртки (их рассчитывает
+        /// система предупреждения), мигают всё чаще к удару. Красные — по игроку, оранжевые — по другим.
+        /// Возвращает зону, под которую игрок попадёт раньше всего, если не сменит курс и ход.
+        /// </summary>
+        DangerZone UpdateZones(Ship own, out int threats)
+        {
+            threats = 0;
+            DangerZone first = null;
+            int ci = 0, si = 0, ri = 0;
+            if (own != null && zoneLayer != null)
+            {
+                float k = ScopeRadius / RadarRange, now = Time.unscaledTime;
+                for (int i = 0; i < DangerZone.All.Count; i++)
+                {
+                    DangerZone z = DangerZone.All[i];
+                    if (z == null || z.Fading) continue;
+                    bool mine = z.ForPlayer;
+                    if (mine)
+                    {
+                        threats++;
+                        if (first == null || z.ImpactTime < first.ImpactTime) first = z;
+                    }
+                    Color col = z.Shape == ZoneShape.Ring || mine ? DangerZone.PlayerColor : DangerZone.OtherColor;
+                    float blink = z.Hot ? 1f : 0.55f + 0.45f * Mathf.Sin(now * Mathf.Lerp(6f, 22f, z.Countdown01));
+
+                    if (z.Shape == ZoneShape.Circle && ci < CircleMarks)
+                    {
+                        Vector2 p = ScopeLocal(own.transform, z.Center);
+                        if (p.magnitude > ScopeRadius + 10f) continue;
+                        float d = Mathf.Max(z.Radius * k, 9f) * 2f;
+                        zoneFill[ci].rectTransform.anchoredPosition = p;
+                        zoneFill[ci].rectTransform.sizeDelta = new Vector2(d, d);
+                        zoneFill[ci].color = Alpha(col, (z.Hot ? 0.7f : 0.4f) * blink);
+                        zoneRing[ci].rectTransform.anchoredPosition = p;
+                        zoneRing[ci].rectTransform.sizeDelta = new Vector2(d + 8f, d + 8f);
+                        zoneRing[ci].color = Alpha(col, blink);
+                        ci++;
+                    }
+                    else if (z.Shape == ZoneShape.Strip && si < StripMarks)
+                    {
+                        Vector2 a = ScopeLocal(own.transform, z.A), b = ScopeLocal(own.transform, z.B);
+                        Vector2 ab = b - a;
+                        RectTransform rt = stripMarks[si].rectTransform;
+                        rt.anchoredPosition = (a + b) * 0.5f;
+                        rt.sizeDelta = new Vector2(Mathf.Max(z.HalfWidth * 2f * k, 7f), Mathf.Max(ab.magnitude, 7f));
+                        rt.localRotation = Quaternion.Euler(0f, 0f, -Mathf.Atan2(ab.x, ab.y) * Mathf.Rad2Deg);
+                        stripMarks[si].color = Alpha(col, (z.Hot ? 0.75f : 0.5f) * blink);
+                        si++;
+                    }
+                    else if (z.Shape == ZoneShape.Ring && ri < ShockMarks)
+                    {
+                        float d = z.Radius * k * 2f;
+                        shockMarks[ri].rectTransform.anchoredPosition = ScopeLocal(own.transform, z.Center);
+                        shockMarks[ri].rectTransform.sizeDelta = new Vector2(d, d);
+                        shockMarks[ri].color = Alpha(col, 0.9f);
+                        ri++;
+                    }
+                }
+            }
+            if (zoneLayer == null) return first;
+            for (int i = ci; i < CircleMarks; i++) { zoneFill[i].color = Color.clear; zoneRing[i].color = Color.clear; }
+            for (int i = si; i < StripMarks; i++) stripMarks[i].color = Color.clear;
+            for (int i = ri; i < ShockMarks; i++) shockMarks[i].color = Color.clear;
+            return first;
+        }
+
         void Awake()
         {
+            if (radarSweep != null) BuildZoneLayer();
             if (blips == null || clutter == null) return;
             blipOwner = new object[blips.Length];
             blipTime = new float[blips.Length];
@@ -367,6 +487,9 @@ namespace MorskoyBoy
                 clutter[i].color = c;
             }
 
+            int threats;
+            DangerZone hit = UpdateZones(own, out threats);
+
             sb.Length = 0;
             sb.Append("ШКАЛА    ").Append((RadarRange / 1000f).ToString("0.0")).Append(" км\n");
             sb.Append("КОЛЬЦА   ").Append((RadarRange / 3000f).ToString("0.0")).Append(" км\n");
@@ -380,6 +503,29 @@ namespace MorskoyBoy
                 sb.Append("  ПЕЛЕНГ ").Append(Mathf.RoundToInt(nearBearing).ToString("000")).Append('°');
             }
             else sb.Append("ЦЕЛЕЙ НЕТ");
+
+            // Система предупреждения: попадёт ли удар, если не менять курс и ход, и что делать.
+            sb.Append("\n\n");
+            if (hit != null)
+            {
+                bool on = hit.Hot || Mathf.Repeat(now * 3f, 1f) < 0.6f;
+                sb.Append("<color=#").Append(Hex(on ? DangerZone.PlayerColor : Dim)).Append(">ПОД УДАРОМ · ")
+                  .Append(hit.Hot ? "СЕЙЧАС" : hit.TimeLeft.ToString("0.0") + " с").Append("</color>\n");
+                sb.Append("<color=#").Append(Hex(Warn)).Append(">  ")
+                  .Append(hit.Shape == ZoneShape.Strip ? "СМЕНИТЕ ХОД" : "СМЕНИТЕ КУРС ИЛИ ХОД").Append("</color>");
+                if (threats > 1) sb.Append("\n  ЗОН ПО ВАМ  ").Append(threats);
+            }
+            else
+            {
+                int aimed = 0;
+                for (int i = 0; i < DangerZone.All.Count; i++)
+                {
+                    DangerZone z = DangerZone.All[i];
+                    if (z != null && !z.Fading && z.Shape != ZoneShape.Ring && z.Target != null && z.Target == own) aimed++;
+                }
+                if (aimed > 0) sb.Append("<color=#").Append(Hex(Good)).Append(">ВНЕ ЗОНЫ ПОРАЖЕНИЯ</color>\n  ДЕРЖИТЕ КУРС И ХОД");
+                else sb.Append("<color=#").Append(Hex(RadarDim)).Append(">УГРОЗ НЕТ</color>");
+            }
             radarInfo.text = sb.ToString();
         }
 

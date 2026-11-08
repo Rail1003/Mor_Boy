@@ -18,6 +18,7 @@ namespace MorskoyBoy
         float radius = 60f;
         float damage = BaseDamage;
         readonly HashSet<Ship> struck = new HashSet<Ship>();
+        DangerZone zone;   // для РЛС: кольцо видно на экране, пока расходится
 
         public static void Spawn(Vector3 flatCenter, Color color, float damage)
         {
@@ -35,6 +36,8 @@ namespace MorskoyBoy
             ring.line.sharedMaterial = Vfx.Unlit(Color.white);
             ring.line.startColor = color;
             ring.line.endColor = color;
+            ring.zone = DangerZone.Ring(go, ring.center);
+            ring.zone.SetRadius(ring.radius);
             ring.Redraw();
         }
 
@@ -50,6 +53,7 @@ namespace MorskoyBoy
         void Update()
         {
             radius += Speed * Time.deltaTime;
+            if (zone != null) zone.SetRadius(radius);
             Redraw();
 
             for (int i = 0; i < World.Fleet.Count; i++)

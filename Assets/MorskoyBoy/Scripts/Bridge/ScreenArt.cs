@@ -105,6 +105,23 @@ namespace MorskoyBoy
             return t;
         }
 
+        /// <summary>Кольцо толщиной thickness пикселей по краю текстуры (зоны поражения и ударная волна на РЛС).</summary>
+        public static Texture2D Ring(int size, float thickness)
+        {
+            var t = New("Ring", size, size, TextureWrapMode.Clamp);
+            var px = new Color[size * size];
+            float c = (size - 1) * 0.5f, r = c - thickness * 0.5f - 1f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
+                    px[y * size + x] = new Color(1f, 1f, 1f, Line(d - r, thickness * 0.5f));
+                }
+            t.SetPixels(px);
+            t.Apply();
+            return t;
+        }
+
         /// <summary>
         /// Циферблат прочности: дуга 240° (0% слева внизу, 100% справа внизу), цветная полоса по зонам —
         /// красная до 35%, жёлтая до 60%, зелёная выше; риски через 5% и 10%, внешнее кольцо.
