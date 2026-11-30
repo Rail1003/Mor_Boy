@@ -289,9 +289,14 @@ namespace MorskoyBoy
             return first;
         }
 
+        // Строка связи с капсулой на оверлее платформы (создаётся в игре — пересобирать сцену не нужно).
+        Text platformStatus;
+
         void Awake()
         {
             if (radarSweep != null) BuildZoneLayer();
+            if (pitchText != null)
+                platformStatus = UiKit.MakeText(pitchText.transform.parent, "LinkStatus", new Vector2(0f, -110f), new Vector2(580f, 30f), 22, TextAnchor.MiddleCenter, Dim);
             if (blips == null || clutter == null) return;
             blipOwner = new object[blips.Length];
             blipTime = new float[blips.Length];
@@ -631,6 +636,24 @@ namespace MorskoyBoy
             rollText.text = "ROLL   " + p.OutRoll.ToString("+0.0;-0.0") + "°";
             pitchBar.SetCentered(p.OutPitch / 20f);
             rollBar.SetCentered(p.OutRoll / 20f);
+
+            if (platformStatus == null) return;
+            FutuRiftPlatformOutput link = p.Output;
+            if (p.Testing)
+            {
+                platformStatus.text = "ТЕСТ: " + p.TestName;
+                platformStatus.color = Warn;
+            }
+            else if (link != null)
+            {
+                platformStatus.text = "FUTURIFT → " + link.Host + ":" + link.Port + " · " + Mathf.RoundToInt(1000f / link.IntervalMs) + " Гц";
+                platformStatus.color = Good;
+            }
+            else
+            {
+                platformStatus.text = "FUTURIFT ВЫКЛ";
+                platformStatus.color = Dim;
+            }
         }
     }
 }

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using System.Globalization;
-using System.Net.Sockets;
-using System.Text;
+using Futurift;
+using Futurift.DataSenders;
+using Futurift.Options;
 using UnityEngine;
 
 namespace MorskoyBoy
@@ -45,7 +45,7 @@ namespace MorskoyBoy
         }
     }
 
-    /// <summary>Куда уходят целевые углы. Замена протокола Futurift V2 затрагивает только реализацию этого интерфейса.</summary>
+    /// <summary>Куда уходят целевые углы. Другое железо — другая реализация этого интерфейса, остальная игра не меняется.</summary>
     public interface IPlatformOutput
     {
         /// <param name="pitchDeg">Тангаж: «+» — кресло наклоняется вперёд.</param>
@@ -56,38 +56,66 @@ namespace MorskoyBoy
     }
 
     /// <summary>
-    /// ЗАГЛУШКА реального вывода. Протокол Futurift V2 не выяснен (раздел 11 GDD, первый вопрос),
-    /// поэтому здесь условный формат: UDP-строка «P{тангаж};R{крен}\n» 50 раз в секунду.
-    /// Когда протокол станет известен — переписать Send(), остальная игра не меняется.
+    /// Вывод на капсулу Futurift V2 через плагин производителя (Assets/Plugins/Futurift): пакет с тангажом
+    /// и креном по UDP программе капсулы на ПК. Игра идёт на этом же ПК (шлем — через Link), поэтому
+    /// адрес по умолчанию 127.0.0.1:6065. Пакеты шлёт таймер плагина в своём потоке с заданным интервалом,
+    /// Send только обновляет углы.
+    ///
+    /// Знаки: в примере плагина (SimpleController) тангаж — угол объекта по X (плюс — нос вниз, как у нас),
+    /// крен — угол по Z (в Unity плюс — левый борт вниз, у нас плюс — вправо), поэтому крен по умолчанию
+    /// уходит с обратным знаком. Если на капсуле окажется наоборот — переключить invertRoll / invertPitch.
+    /// Пределы плагина: тангаж −15…+21°, крен ±18° — сверх них он обрезает молча.
     /// </summary>
-    public class UdpPlatformOutput : IPlatformOutput
+    public class FutuRiftPlatformOutput : IPlatformOutput
     {
-        readonly UdpClient client;
-        readonly string host;
-        readonly int port;
-        float acc;
+        public const float PitchMin = -15f, PitchMax = 21f, RollLimit = 18f;
 
-        public UdpPlatformOutput(string targetHost, int targetPort)
+        readonly FutuRiftController controller;
+        readonly int intervalMs;
+        bool closed;
+
+        public string Host { get; private set; }
+        public int Port { get; private set; }
+        public int IntervalMs { get { return intervalMs; } }
+        public bool InvertPitch { get; set; }
+        public bool InvertRoll { get; set; }
+        /// <summary>Когда последний раз пришли новые углы (по времени игры) — для экрана отладки.</summary>
+        public float LastSend { get; private set; }
+
+        public FutuRiftPlatformOutput(string host, int port, int interval)
         {
-            host = targetHost;
-            port = targetPort;
-            client = new UdpClient();
+            Host = host;
+            Port = port;
+            intervalMs = Mathf.Clamp(interval, 10, 200);
+            controller = new FutuRiftController(new UdpPortSender(new UdpOptions { ip = host, port = port }),
+                                                new FutuRiftOptions { interval = intervalMs });
+            controller.Start();
         }
 
         public void Send(float pitchDeg, float rollDeg, float dt)
         {
-            acc += dt;
-            if (acc < 0.02f) return;
-            acc = 0f;
-            string line = string.Format(CultureInfo.InvariantCulture, "P{0:F2};R{1:F2}\n", pitchDeg, rollDeg);
-            byte[] data = Encoding.ASCII.GetBytes(line);
-            try { client.Send(data, data.Length, host, port); }
-            catch (System.Exception) { /* платформа не на связи — игра продолжается */ }
+            if (closed) return;
+            controller.Pitch = InvertPitch ? -pitchDeg : pitchDeg;
+            controller.Roll = InvertRoll ? -rollDeg : rollDeg;
+            LastSend = Time.unscaledTime;
         }
 
+        /// <summary>
+        /// Капсула — в ноль, затем стоп. Таймер плагина останавливается сразу, поэтому сначала даём ему
+        /// отправить нули: ждём два интервала (на выходе из игры это доли секунды).
+        /// </summary>
         public void Close()
         {
-            try { client.Close(); } catch (System.Exception) { }
+            if (closed) return;
+            closed = true;
+            try
+            {
+                controller.Pitch = 0f;
+                controller.Roll = 0f;
+                System.Threading.Thread.Sleep(intervalMs * 2 + 10);
+                controller.Stop();
+            }
+            catch (System.Exception) { /* капсула не на связи — выходим всё равно */ }
         }
     }
 
@@ -96,7 +124,7 @@ namespace MorskoyBoy
     /// нагрузки через washout-фильтр, добавляет толчки от именованных событий, ограничивает углы
     /// и скорость и отдаёт целевые pitch/roll.
     ///
-    /// Пока железо не подключено, результат виден на дебаг-оверлее у пульта (BridgeMonitors).
+    /// Углы уходят на капсулу Futurift V2 (FutuRiftPlatformOutput) и видны на дебаг-оверлее у пульта (BridgeMonitors).
     /// Знаки: тангаж «+» — вперёд (нос вниз), крен «+» — вправо.
     /// </summary>
     public class PlatformAdapter : MonoBehaviour
@@ -126,13 +154,83 @@ namespace MorskoyBoy
         [Tooltip("Какая доля крена в повороте удерживается постоянно.")]
         [Range(0f, 1f)] public float turnSustain = 0.35f;
 
-        [Header("Реальный вывод (заглушка протокола)")]
-        public bool udpEnabled;
-        public string udpHost = "127.0.0.1";
-        public int udpPort = 4123;
+        [Header("Капсула Futurift V2 (плагин Futurift, UDP)")]
+        [Tooltip("Слать углы на капсулу. Если программа капсулы не запущена, пакеты просто никуда не доходят — игра этого не замечает.")]
+        public bool futuriftEnabled = true;
+        [Tooltip("ПК с программой капсулы. Игра запущена на нём же (шлем через Link) — 127.0.0.1.")]
+        public string futuriftHost = "127.0.0.1";
+        [Tooltip("Порт программы капсулы (в плагине по умолчанию 6065).")]
+        public int futuriftPort = 6065;
+        [Tooltip("Интервал отправки, мс. У плагина по умолчанию 100 (10 раз в секунду) — тогда тряска от попаданий (4 Гц) не передаётся; 20 мс — 50 раз в секунду. Если капсула дёргается — вернуть 100.")]
+        [Range(10, 200)] public int futuriftIntervalMs = 20;
+        [Tooltip("Крен на капсулу с обратным знаком: у плагина плюс — влево. Проверка: «Тест капсулы: крен вправо» должен наклонить кресло вправо.")]
+        public bool invertRoll = true;
+        [Tooltip("Тангаж с обратным знаком. Проверка: «Тест капсулы: наклон вперёд» должен наклонить кресло вперёд.")]
+        public bool invertPitch;
 
         public float OutPitch { get; private set; }
         public float OutRoll { get; private set; }
+
+        /// <summary>Связь с капсулой (null — выключена).</summary>
+        public FutuRiftPlatformOutput Output { get { return shared; } }
+        public bool Testing { get { return testLeft > 0f; } }
+        public string TestName { get; private set; }
+
+        // Один вывод на всю игру: переживает перезагрузку сцены (возврат в меню), закрывается на выходе из игры.
+        static FutuRiftPlatformOutput shared;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { shared = null; }
+
+        static void CloseShared()
+        {
+            if (shared == null) return;
+            shared.Close();
+            shared = null;
+        }
+
+        float testPitch, testRoll, testLeft;
+
+        /// <summary>Проверка знаков на капсуле: держит наклон seconds секунд вместо игры.</summary>
+        public void Test(string name, float pitch, float roll, float seconds)
+        {
+            TestName = name;
+            testPitch = pitch;
+            testRoll = roll;
+            testLeft = seconds;
+        }
+
+        [ContextMenu("Тест капсулы: наклон вперёд 6°")]
+        void TestForward() { Test("наклон вперёд 6°", 6f, 0f, 3f); }
+
+        [ContextMenu("Тест капсулы: крен вправо 6°")]
+        void TestRight() { Test("крен вправо 6°", 0f, 6f, 3f); }
+
+        void EnsureOutput()
+        {
+            if (shared != null && (!futuriftEnabled || shared.Host != futuriftHost || shared.Port != futuriftPort
+                                   || shared.IntervalMs != Mathf.Clamp(futuriftIntervalMs, 10, 200)))
+                CloseShared();
+            if (futuriftEnabled && shared == null)
+            {
+                try
+                {
+                    shared = new FutuRiftPlatformOutput(futuriftHost, futuriftPort, futuriftIntervalMs);
+                    Application.quitting -= CloseShared;
+                    Application.quitting += CloseShared;
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogWarning("Futurift: не удалось открыть связь с капсулой (" + futuriftHost + ":" + futuriftPort + "): " + e.Message);
+                    futuriftEnabled = false;
+                }
+            }
+            if (shared != null)
+            {
+                shared.InvertPitch = invertPitch;
+                shared.InvertRoll = invertRoll;
+            }
+        }
 
         // Толчок: амплитуда · e^(−t/decay) · cos(2π·freq·t). Низкая freq — один удар без отскока, высокая — тряска.
         struct Kick { public float pitch, roll, age, decay, freq; }
@@ -141,7 +239,6 @@ namespace MorskoyBoy
         float surgeHp, surgePrev, turnHp, turnPrev;
         float beamShake;
         float neutral, neutralTarget;
-        IPlatformOutput output;
 
         void Awake() { I = this; }
 
@@ -150,7 +247,8 @@ namespace MorskoyBoy
         void OnDisable()
         {
             GameEvents.Motion -= OnMotion;
-            if (output != null) { output.Send(0f, 0f, 1f); output.Close(); output = null; }
+            // Сцена перезагружается (возврат в меню) или адаптер выключен — капсула в ноль, связь остаётся.
+            if (shared != null) shared.Send(0f, 0f, 0f);
         }
 
         void OnDestroy() { if (I == this) I = null; }
@@ -207,8 +305,7 @@ namespace MorskoyBoy
 
         void Update()
         {
-            if (udpEnabled && output == null) output = new UdpPlatformOutput(udpHost, udpPort);
-            if (!udpEnabled && output != null) { output.Close(); output = null; }
+            EnsureOutput();
 
             float dt = Time.deltaTime;
             float udt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
@@ -260,13 +357,30 @@ namespace MorskoyBoy
             // Сила из настроек и увод в нейтраль.
             neutral = Mathf.MoveTowards(neutral, neutralTarget, udt / 1.2f);
             float scale = GameSettings.PlatformStrength * (1f - neutral);
-            float targetPitch = Mathf.Clamp(pitch * scale, -hardLimit, hardLimit);
-            float targetRoll = Mathf.Clamp(roll * scale, -hardLimit, hardLimit);
+            // Пределы — свои и капсулы: у Futurift назад только 15°, вперёд 21°, крен ±18°. Обрезаем здесь, а не
+            // в плагине, чтобы OutPitch/OutRoll (оверлей, компенсация шлема в PlayerRig) совпадали с креслом.
+            float pitchLo = -hardLimit, pitchHi = hardLimit, rollLim = hardLimit;
+            if (futuriftEnabled)
+            {
+                pitchLo = Mathf.Max(pitchLo, invertPitch ? -FutuRiftPlatformOutput.PitchMax : FutuRiftPlatformOutput.PitchMin);
+                pitchHi = Mathf.Min(pitchHi, invertPitch ? -FutuRiftPlatformOutput.PitchMin : FutuRiftPlatformOutput.PitchMax);
+                rollLim = Mathf.Min(rollLim, FutuRiftPlatformOutput.RollLimit);
+            }
+            float targetPitch = Mathf.Clamp(pitch * scale, pitchLo, pitchHi);
+            float targetRoll = Mathf.Clamp(roll * scale, -rollLim, rollLim);
+
+            // Тест знаков на капсуле — вместо игры, с тем же ограничением скорости.
+            if (testLeft > 0f)
+            {
+                testLeft -= udt;
+                targetPitch = Mathf.Clamp(testPitch, pitchLo, pitchHi);
+                targetRoll = Mathf.Clamp(testRoll, -rollLim, rollLim);
+            }
 
             OutPitch = Mathf.MoveTowards(OutPitch, targetPitch, maxRate * udt);
             OutRoll = Mathf.MoveTowards(OutRoll, targetRoll, maxRate * udt);
 
-            if (output != null) output.Send(OutPitch, OutRoll, udt);
+            if (shared != null) shared.Send(OutPitch, OutRoll, udt);
         }
     }
 }
