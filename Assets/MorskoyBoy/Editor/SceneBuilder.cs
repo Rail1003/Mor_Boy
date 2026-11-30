@@ -45,6 +45,8 @@ namespace MorskoyBoy.EditorTools
             gm.gameObject.AddComponent<ShipInput>();
             gm.gameObject.AddComponent<PlatformAdapter>();
             gm.gameObject.AddComponent<HapticsAdapter>();
+            gm.gameObject.AddComponent<BhapticsAdapter>();
+            BhapticsSetup.EnsurePrefab(scene);
 
             // --- игрок: риг с камерой-головой, затемнение перед глазами; небо и море ---
             gm.rig = PlayerRig.Create();
