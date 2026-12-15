@@ -122,7 +122,12 @@ namespace MorskoyBoy
             Apply();
         }
 
-        public static void CycleMode() { Mode = GameModes.All[((int)Mode + 1) % GameModes.All.Length]; Save(); }
+        public static void CycleMode(int step = 1)
+        {
+            int count = GameModes.All.Length;
+            Mode = GameModes.All[((int)Mode + step + count) % count];
+            Save();
+        }
 
         static void Apply() { AudioListener.volume = Volume; }
 

@@ -33,6 +33,10 @@ namespace MorskoyBoy
         readonly Playback[] playback = new Playback[Enum.GetValues(typeof(MotionEventType)).Length];
         Func<string, int, float, float, float, float, int> play;
         Func<int, bool> stop;
+        Func<bool, bool> refreshAvailability;
+        Func<int, int[], int, int> playMotors;
+        MethodInfo isConnected;
+        object vestPosition;
         bool sdkErrorReported;
 
         void Awake() { BindSdk(); }
@@ -71,6 +75,15 @@ namespace MorskoyBoy
                     typeof(string), typeof(int), typeof(float), typeof(float), typeof(float), typeof(float));
             stop = Bind<Func<int, bool>>(library, "StopInt", typeof(int))
                 ?? Bind<Func<int, bool>>(library, "Stop", typeof(int));
+            refreshAvailability = Bind<Func<bool, bool>>(library, "IsBhapticsAvailableForce", typeof(bool));
+            playMotors = Bind<Func<int, int[], int, int>>(library, "PlayMotors", typeof(int), typeof(int[]), typeof(int));
+
+            Type positionType = library.Assembly.GetType("Bhaptics.SDK2.PositionType", false);
+            if (positionType != null && Enum.IsDefined(positionType, "Vest"))
+            {
+                vestPosition = Enum.Parse(positionType, "Vest");
+                isConnected = library.GetMethod("IsConnect", new[] { positionType });
+            }
 
             if (play == null)
                 Debug.LogWarning("bHaptics: не найдена совместимая сигнатура BhapticsLibrary.Play.", this);
@@ -187,21 +200,85 @@ namespace MorskoyBoy
             Debug.LogWarning("bHaptics: " + error.GetType().Name + ". Проверьте SDK2 и bHaptics Player.", this);
         }
 
-        [ContextMenu("bHaptics/Тест попадания спереди")]
-        void TestHit()
+        bool CanTestVest()
         {
             if (!Application.isPlaying || !isActiveAndEnabled || Time.timeScale <= 0f || !outputEnabled || intensity <= 0f)
             {
                 Debug.LogWarning("bHaptics: запустите Play Mode, снимите паузу и включите вывод адаптера.", this);
-                return;
+                return false;
             }
+            if (TryGetVestStatus(out string status)) return true;
 
+            Debug.LogWarning("bHaptics: " + status, this);
+            return false;
+        }
+
+        internal bool TryGetVestStatus(out string status)
+        {
+            if (play == null || refreshAvailability == null || vestPosition == null || isConnected == null)
+            {
+                status = "проверьте SDK2 и префаб [bhaptics] в сцене";
+                return false;
+            }
+            try
+            {
+                if (!refreshAvailability(false))
+                {
+                    status = "SDK не обнаружил bHaptics Player";
+                    return false;
+                }
+
+                bool connected = isConnected.Invoke(null, new[] { vestPosition }) is bool value && value;
+                status = connected ? "жилет подключён" : "жилет не подключён в SDK. Проверьте Device → Connected в Player";
+                return connected;
+            }
+            catch (Exception error)
+            {
+                status = "ошибка SDK " + error.GetType().Name;
+                return false;
+            }
+        }
+
+        [ContextMenu("bHaptics/Тест попадания спереди")]
+        internal void TestHit()
+        {
+            if (!CanTestVest()) return;
             playback[(int)MotionEventType.Hit].nextAllowedTime = 0f;
             int requestId = Play(MotionEventType.Hit, Vector3.forward, 0.5f);
             if (requestId < 0)
-                Debug.LogWarning("bHaptics: тест не запустился. Проверьте SDK2, префаб [bhaptics], Player и Event ID «" + hit + "».", this);
+                Debug.LogWarning("bHaptics: жилет подключён, но «" + hit + "» не запустился. Проверьте Deploy и прямой тест TactSuit Air.", this);
             else
                 Debug.Log("bHaptics: SDK принял тестовый запрос «" + hit + "». Проверьте отклик устройства.", this);
+        }
+
+        [ContextMenu("bHaptics/Прямой тест TactSuit Air")]
+        internal void TestVestMotors()
+        {
+            if (!CanTestVest()) return;
+            if (playMotors == null)
+            {
+                Debug.LogWarning("bHaptics: SDK2 не предоставляет PlayMotors.", this);
+                return;
+            }
+
+            // Air принимает сетку из 32 индексов: соседние вертикальные пары соответствуют одному мотору.
+            int[] motors = new int[32];
+            int strength = Mathf.Clamp(Mathf.RoundToInt(intensity * 50f), 1, 50);
+            motors[1] = strength;
+            motors[2] = strength;
+            ref Playback previous = ref playback[(int)MotionEventType.Hit];
+            try
+            {
+                Stop(ref previous);
+                int requestId = playMotors(Convert.ToInt32(vestPosition), motors, 250);
+                previous.requestId = requestId;
+                previous.active = requestId >= 0;
+                if (previous.active)
+                    Debug.Log("bHaptics: SDK принял прямой импульс для TactSuit Air.", this);
+                else
+                    Debug.LogWarning("bHaptics: Player видит жилет, но отклонил прямой импульс. Проверьте Feedback Test в Player.", this);
+            }
+            catch (Exception error) { ReportSdkError(error); }
         }
     }
 }

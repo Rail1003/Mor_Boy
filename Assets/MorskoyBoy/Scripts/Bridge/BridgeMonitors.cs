@@ -74,12 +74,11 @@ namespace MorskoyBoy
             BuildGauge(gauge);
 
             // --- дебаг-оверлей платформы ---
-            UiKit.MakeText(platform, "Title", new Vector2(0f, 160f), new Vector2(580f, 50f), 26, TextAnchor.MiddleCenter, Dim).text = "ПЛАТФОРМА · отладка";
+            UiKit.MakeText(platform, "Title", new Vector2(0f, 160f), new Vector2(580f, 50f), 26, TextAnchor.MiddleCenter, Dim).text = "4DOF · ТЕЛЕМЕТРИЯ";
             pitchText = UiKit.MakeText(platform, "Pitch", new Vector2(0f, 100f), new Vector2(560f, 44f), 28, TextAnchor.MiddleLeft, TextColor);
             pitchBar = new UiBar(platform, new Vector2(0f, 50f), new Vector2(520f, 34f), BarBack, Warn, true);
             rollText = UiKit.MakeText(platform, "Roll", new Vector2(0f, -20f), new Vector2(560f, 44f), 28, TextAnchor.MiddleLeft, TextColor);
             rollBar = new UiBar(platform, new Vector2(0f, -70f), new Vector2(520f, 34f), BarBack, Warn, true);
-            UiKit.MakeText(platform, "Scale", new Vector2(0f, -150f), new Vector2(580f, 40f), 22, TextAnchor.MiddleCenter, Dim).text = "шкала ±20°";
             CrtOverlay(platform);
         }
 
@@ -289,14 +288,21 @@ namespace MorskoyBoy
             return first;
         }
 
-        // Строка связи с капсулой на оверлее платформы (создаётся в игре — пересобирать сцену не нужно).
-        Text platformStatus;
+        Text platformStatus, platformChannels;
 
         void Awake()
         {
             if (radarSweep != null) BuildZoneLayer();
             if (pitchText != null)
-                platformStatus = UiKit.MakeText(pitchText.transform.parent, "LinkStatus", new Vector2(0f, -110f), new Vector2(580f, 30f), 22, TextAnchor.MiddleCenter, Dim);
+            {
+                Transform panel = pitchText.transform.parent;
+                Transform oldScale = panel.Find("Scale");
+                if (oldScale != null) oldScale.gameObject.SetActive(false);
+                Transform title = panel.Find("Title");
+                if (title != null && title.TryGetComponent(out Text label)) label.text = "4DOF · ТЕЛЕМЕТРИЯ";
+                platformChannels = UiKit.MakeText(panel, "X-DofChannels", new Vector2(0f, -125f), new Vector2(580f, 68f), 22, TextAnchor.MiddleLeft, TextColor);
+                platformStatus = UiKit.MakeText(panel, "X-DofStatus", new Vector2(0f, -177f), new Vector2(580f, 30f), 22, TextAnchor.MiddleCenter, Dim);
+            }
             if (blips == null || clutter == null) return;
             blipOwner = new object[blips.Length];
             blipTime = new float[blips.Length];
@@ -323,7 +329,10 @@ namespace MorskoyBoy
 
         void UpdateCenter(GameManager gm)
         {
-            bool desktop = ShipInput.I != null && ShipInput.I.Desktop;
+            ShipInput input = ShipInput.I;
+            bool desktop = input != null && input.Desktop;
+            bool moza = input != null && input.MozaConnected;
+            bool joystick = input != null && input.JoystickConnected;
 
             if (gm.Page != MenuPage.None)
             {
@@ -339,9 +348,12 @@ namespace MorskoyBoy
                     else sb.Append("<color=#").Append(Hex(Dim)).Append(">").Append(items[i]).Append("</color>");
                 }
                 centerBody.text = sb.ToString();
-                centerFooter.text = desktop
-                    ? "Стрелки ↑ ↓ — рычаг, Enter — выбрать"
-                    : "Красный рычаг справа: возьмите боковой кнопкой, выберите пункт, нажмите курок";
+                if (gm.Page == MenuPage.Settings && PlatformAdapter.I != null)
+                    centerFooter.text = "4DoF · " + PlatformAdapter.I.OutputStatus;
+                else
+                    centerFooter.text = moza
+                        ? (gm.Page == MenuPage.Main ? "Лепестки — режим · " : "") + "Крестовина ↑ ↓ / START — меню · N — кресло"
+                        : desktop ? "↑ ↓ / Enter — меню · C — кресло" : "Стик / курок — меню · ↑ ↓ / Enter";
                 return;
             }
 
@@ -382,9 +394,8 @@ namespace MorskoyBoy
                         centerFooter.text = "<color=#" + Hex(Warn) + ">ОГОНЬ ПО СВОИМ! Ещё попадания — и вы изменник</color>";
                     else if (gm.State == GameState.Transfer) centerFooter.text = "КОРАБЛЬ ПОТЕРЯН — ПЕРЕСАДКА";
                     else if (gm.State == GameState.Intro)
-                        centerFooter.text = desktop
-                            ? "W/S — ход, A/D — руль, мышь — прицел, ЛКМ — залп, Esc — пауза"
-                            : "Рычаги: справа — ход, слева — руль · указка — прицел · курок — залп";
+                        centerFooter.text = (moza ? "Штурвал · газ / тормоз — ход" : desktop ? "W/S — ход · A/D — штурвал" : "Стик — ход и штурвал") +
+                            (joystick ? " · джойстик / курок — прицел / залп" : desktop ? " · мышь / ЛКМ — прицел / залп" : " · указка / курок — прицел / залп");
                     else centerFooter.text = "";
                     break;
                 }
@@ -599,7 +610,14 @@ namespace MorskoyBoy
             MainBattery bat = ship.battery;
             shipTitle.text = "«" + ship.displayName + "»";
             sb.Length = 0;
-            sb.Append("ХОД      ").Append(ShipMotor.TelegraphNames[Mathf.Clamp(m.telegraph, -2, 2) + 2]).Append('\n');
+            sb.Append("ХОД      ");
+            if (m.PedalDrive is float pedal)
+            {
+                if (pedal == 0f) sb.Append("стоп");
+                else sb.Append(pedal > 0f ? "вперёд " : "назад ").Append(Mathf.Abs(pedal).ToString("P0"));
+            }
+            else sb.Append(ShipMotor.TelegraphNames[Mathf.Clamp(m.telegraph, -2, 2) + 2]);
+            sb.Append('\n');
             sb.Append("СКОРОСТЬ ").Append(Mathf.RoundToInt(Mathf.Abs(m.speed) * 1.944f)).Append(" уз\n");
             sb.Append("КУРС     ").Append(Mathf.RoundToInt(Mathf.Repeat(ship.transform.eulerAngles.y, 360f)).ToString("000")).Append("°\n");
             int rudder = Mathf.RoundToInt(m.rudder * 30f);
@@ -631,29 +649,17 @@ namespace MorskoyBoy
         void UpdatePlatform()
         {
             var p = PlatformAdapter.I;
-            if (p == null) return;
-            pitchText.text = "PITCH  " + p.OutPitch.ToString("+0.0;-0.0") + "°";
-            rollText.text = "ROLL   " + p.OutRoll.ToString("+0.0;-0.0") + "°";
-            pitchBar.SetCentered(p.OutPitch / 20f);
-            rollBar.SetCentered(p.OutRoll / 20f);
+            if (p == null || platformStatus == null) return;
+            PlatformFrame frame = p.Command;
+            pitchText.text = $"PITCH  {frame.pitch:+0.0;-0.0;0.0}°   /   ±{p.pitchLimit:0.#}°";
+            rollText.text = $"ROLL   {frame.roll:+0.0;-0.0;0.0}°   /   ±{p.rollLimit:0.#}°";
+            pitchBar.SetCentered(p.pitchLimit > 0f ? frame.pitch / p.pitchLimit : 0f);
+            rollBar.SetCentered(p.rollLimit > 0f ? frame.roll / p.rollLimit : 0f);
+            platformChannels.text = $"YAW {frame.yaw:+0.0;-0.0;0.0}°/с   HEAVE {frame.heave:+0.00;-0.00;0.00}\n" +
+                $"SURGE {frame.surge:+0.00;-0.00;0.00}   SWAY {frame.sway:+0.00;-0.00;0.00} м/с²";
 
-            if (platformStatus == null) return;
-            FutuRiftPlatformOutput link = p.Output;
-            if (p.Testing)
-            {
-                platformStatus.text = "ТЕСТ: " + p.TestName;
-                platformStatus.color = Warn;
-            }
-            else if (link != null)
-            {
-                platformStatus.text = "FUTURIFT → " + link.Host + ":" + link.Port + " · " + Mathf.RoundToInt(1000f / link.IntervalMs) + " Гц";
-                platformStatus.color = Good;
-            }
-            else
-            {
-                platformStatus.text = "FUTURIFT ВЫКЛ";
-                platformStatus.color = Dim;
-            }
+            platformStatus.text = "X-DOF · " + p.OutputStatus.ToUpperInvariant();
+            platformStatus.color = p.OutputError != null ? Warn : p.IsSending ? Good : Dim;
         }
     }
 }

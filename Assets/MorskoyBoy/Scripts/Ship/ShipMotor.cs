@@ -23,6 +23,9 @@ namespace MorskoyBoy
         public int telegraph;
         [Range(-1f, 1f)] public float rudderCmd;
 
+        /// <summary>Аналоговая команда педалей игрока. При отсутствии ввода действует телеграф.</summary>
+        public float? PedalDrive { get; set; }
+
         [Header("Настройка")]
         public float maxSpeed = 16f;        // м/с на полном ходу
         public float accelTime = 9f;        // с, за это время скорость почти доходит до заданной
@@ -88,12 +91,15 @@ namespace MorskoyBoy
             {
                 sinkT += dt;
                 telegraph = 0;
+                PedalDrive = null;
                 rudderCmd = 0f;
             }
 
             // --- ход: медленный набор и сброс скорости ---
-            int ti = Mathf.Clamp(telegraph, -2, 2) + 2;
-            float targetSpeed = TelegraphFactor[ti] * maxSpeed;
+            float driveFactor = SpeedFactor(telegraph);
+            if (PedalDrive is float pedal)
+                driveFactor = pedal < 0f ? -pedal * SpeedFactor(-2) : pedal * SpeedFactor(2);
+            float targetSpeed = driveFactor * maxSpeed;
             // Скорость подходит к заданной по экспоненте: ускорение плавно сходит на нет, а не обрывается.
             // Обрыв ускорения washout-фильтр платформы превратил бы в ложный «тормозной» наклон.
             bool speedingUp = Mathf.Abs(targetSpeed) > Mathf.Abs(speed);

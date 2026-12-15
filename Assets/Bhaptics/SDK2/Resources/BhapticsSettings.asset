@@ -117,4 +117,4 @@ MonoBehaviour:
     \u043F\u0440\u0438 \u043F\u0440\u043E\u0445\u043E\u0436\u0434\u0435\u043D\u0438\u0438
     \u0443\u0434\u0430\u0440\u043D\u043E\u0439 \u0432\u043E\u043B\u043D\u044B.\",\"updateTime\":1796115037549,\"tactFilePatterns\":[],\"audioFilePatterns\":[{\"patternId\":\"69b8de96148c6f175cbedba8\",\"snapshotId\":\"69c2477df9cfa9d03976169d\",\"position\":\"Vest\",\"clip\":{\"id\":\"\",\"name\":\"Land\",\"version\":2,\"duration\":4,\"patterns\":{\"VestFront\":[\"AAAAAAAAAAAAAAAAKCgoKAAAAP8=\",\"AAAAAAAAAAAAAAAAKCgoKAAAAP8=\",\"AAAAAAAAAAAAAAAAJiUlJgAAAP8=\"],\"VestBack\":[\"AAAAAAAAAAAAAAAAKCgoKAAAAP8=\",\"AAAAAAAAAAAAAAAAKCgoKAAAAP8=\",\"AAAAAAAAAAAAAAAAJiUlJgAAAP8=\"]}},\"adjustMeta\":null}],\"eventTime\":60,\"actualPositions\":[\"VestFront\",\"VestBack\"]}],\"categoryOptions\":[\"Default\"],\"description\":\"Morskoy
     Boy: 9 \u0438\u0433\u0440\u043E\u0432\u044B\u0445 \u0441\u043E\u0431\u044B\u0442\u0438\u0439
-    bHaptics\"},\"errorMessage\":null,\"timestamp\":1796116295488,\"code\":200}"
+    bHaptics\"},\"errorMessage\":null,\"timestamp\":1796896938167,\"code\":200}"

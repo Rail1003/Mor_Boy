@@ -1,6 +1,14 @@
 using System.Collections.Generic;
+using ThrustmasterT16000M;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.XR;
+using UnityEngine.XR;
+using XrDevice = UnityEngine.XR.InputDevice;
+using XrUsages = UnityEngine.XR.CommonUsages;
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+using MOZA;
+#endif
 
 namespace MorskoyBoy
 {
@@ -10,11 +18,22 @@ namespace MorskoyBoy
     ///
     /// Без гарнитуры включается режим проверки на клавиатуре и мыши:
     /// W/S — телеграф, A/D — руль, мышь — прицел, ЛКМ или пробел — залп, ПКМ — осмотреться,
-    /// Esc — пауза, стрелки вверх/вниз и Enter — рычаг меню, C — калибровка кресла.
+    /// Esc — пауза, стрелки вверх/вниз и Enter — меню, C — центровка кресла.
     /// </summary>
     public class ShipInput : MonoBehaviour
     {
         public static ShipInput I { get; private set; }
+
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+        [Header("Управление MOZA · Windows / Pit House")]
+        [SerializeField] bool mozaSteeringEnabled = true;
+        [SerializeField] bool invertMozaSteering = false;
+        [SerializeField, Range(0f, 0.2f)] float mozaDeadZone = 0.03f;
+        [SerializeField, Range(0f, 0.2f)] float pedalDeadZone = 0.05f;
+        [SerializeField, Range(1, 112)] int previousModeButton = (int)MozaButton.LeftPaddle;
+        [SerializeField, Range(1, 112)] int nextModeButton = (int)MozaButton.RightPaddle;
+        [SerializeField, Range(1, 112)] int centerSeatButton = (int)MozaButton.N;
+#endif
 
         class Hand
         {
@@ -23,16 +42,17 @@ namespace MorskoyBoy
 
         readonly List<InputAction> all = new List<InputAction>();
         Hand left, right;
-        InputAction hmdPos, hmdRot, menu, kbMove, kbFire, kbRecenter, kbUp, kbDown, kbConfirm;
+        InputAction menu, kbMove, kbFire, kbRecenter, kbUp, kbDown, kbConfirm;
+        InputAction kbHardwareStatus, kbVestTest, kbHitTest;
+        BhapticsAdapter vest;
+        int desktopCheckedFrame = -1;
+        bool desktop;
 
         void Awake()
         {
             I = this;
             left = MakeHand("LeftHand");
             right = MakeHand("RightHand");
-
-            hmdPos = Act("HmdPosition", InputActionType.Value, "Vector3", "<XRHMD>/centerEyePosition");
-            hmdRot = Act("HmdRotation", InputActionType.Value, "Quaternion", "<XRHMD>/centerEyeRotation");
 
             menu = Act("Menu", InputActionType.Button, "Button",
                 "<XRController>{LeftHand}/{MenuButton}",
@@ -55,6 +75,18 @@ namespace MorskoyBoy
             kbUp = Act("KeyboardUp", InputActionType.Button, "Button", "<Keyboard>/upArrow");
             kbDown = Act("KeyboardDown", InputActionType.Button, "Button", "<Keyboard>/downArrow");
             kbConfirm = Act("KeyboardConfirm", InputActionType.Button, "Button", "<Keyboard>/enter", "<Keyboard>/numpadEnter");
+            kbHardwareStatus = Act("HardwareStatus", InputActionType.Button, "Button", "<Keyboard>/f8");
+            kbVestTest = Act("VestTest", InputActionType.Button, "Button", "<Keyboard>/f9");
+            kbHitTest = Act("VestHitTest", InputActionType.Button, "Button", "<Keyboard>/f10");
+            vest = GetComponent<BhapticsAdapter>();
+        }
+
+        void Update()
+        {
+            if (kbHardwareStatus.WasPressedThisFrame()) ReportInput();
+            if (vest == null) return;
+            if (kbVestTest.WasPressedThisFrame()) vest.TestVestMotors();
+            if (kbHitTest.WasPressedThisFrame()) vest.TestHit();
         }
 
         void OnDestroy()
@@ -94,12 +126,27 @@ namespace MorskoyBoy
         Hand MoveHand { get { return GameSettings.LeftHanded ? right : left; } }
         Hand AimHand { get { return GameSettings.LeftHanded ? left : right; } }
 
-        static bool Valid(Quaternion q) { return q.x != 0f || q.y != 0f || q.z != 0f || q.w != 0f; }
+        static bool Valid(Quaternion q)
+        {
+            float normSquared = Quaternion.Dot(q, q);
+            return float.IsFinite(normSquared) && normSquared > 1e-6f;
+        }
 
         // ---------- нормализованные выходы ----------
 
-        /// <summary>Гарнитура не найдена — режим проверки на клавиатуре и мыши.</summary>
-        public bool Desktop { get { return hmdPos.controls.Count == 0; } }
+        /// <summary>Мышь используется, когда XR-сессия не активна и гарнитура не отдаёт позу.</summary>
+        public bool Desktop
+        {
+            get
+            {
+                if (desktopCheckedFrame != Time.frameCount)
+                {
+                    desktop = !XRSettings.isDeviceActive && !TryGetHead(out _, out _, out _);
+                    desktopCheckedFrame = Time.frameCount;
+                }
+                return desktop;
+            }
+        }
 
         /// <summary>true — прицел и залп на правом контроллере (по умолчанию).</summary>
         public bool AimHandIsRight { get { return !GameSettings.LeftHanded; } }
@@ -111,16 +158,98 @@ namespace MorskoyBoy
             {
                 Vector2 v = MoveHand.stick.ReadValue<Vector2>();
                 Vector2 k = kbMove.ReadValue<Vector2>();
-                return k.sqrMagnitude > v.sqrMagnitude ? k : v;
+                return new Vector2(k.x != 0f ? k.x : v.x, k.y != 0f ? k.y : v.y);
             }
         }
 
-        public bool FireDown { get { return AimHand.trigger.WasPressedThisFrame() || kbFire.WasPressedThisFrame(); } }
-        public bool MenuDown { get { return menu.WasPressedThisFrame(); } }
+        /// <summary>Абсолютное положение физического руля, включая нейтраль.</summary>
+        public bool TryGetMozaRudder(out float rudder)
+        {
+            rudder = 0f;
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+            if (!MozaConnected) return false;
+            float steering = MozaWheelInput.Steering;
+            if (!float.IsFinite(steering)) return false;
+            float deadZone = Mathf.Clamp(mozaDeadZone, 0f, 0.2f);
+            rudder = Mathf.Sign(steering) * Mathf.InverseLerp(deadZone, 1f, Mathf.Abs(steering));
+            if (invertMozaSteering) rudder = -rudder;
+            return true;
+#else
+            return false;
+#endif
+        }
+
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+        bool MozaDown(int button) => MozaConnected && MozaWheelInput.GetButtonDown(button);
+#endif
+
+        public bool MozaConnected
+        {
+            get
+            {
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+                return mozaSteeringEnabled && MozaWheelInput.IsConnected;
+#else
+                return false;
+#endif
+            }
+        }
+
+        public float? PedalDrive
+        {
+            get
+            {
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+                if (MozaConnected)
+                {
+                    float gas = Mathf.InverseLerp(pedalDeadZone, 1f, MozaWheelInput.Throttle);
+                    float brake = Mathf.InverseLerp(pedalDeadZone, 1f, MozaWheelInput.Brake);
+                    return gas - brake;
+                }
+#endif
+                return null;
+            }
+        }
+
+        public bool JoystickConnected => T16000MInput.IsConnected;
+
+        public Vector2 JoystickAim => Vector2.ClampMagnitude(new Vector2(T16000MInput.StickX, T16000MInput.StickY), 1f);
+
+        public int ModeStep
+        {
+            get
+            {
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+                return (MozaDown(nextModeButton) ? 1 : 0) - (MozaDown(previousModeButton) ? 1 : 0);
+#else
+                return 0;
+#endif
+            }
+        }
+
+        public bool FireDown => (JoystickConnected && T16000MInput.GetButtonDown(T16000MButton.Trigger)) ||
+                                AimHand.trigger.WasPressedThisFrame() || kbFire.WasPressedThisFrame();
+
+        public bool MenuDown
+        {
+            get
+            {
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+                if (MozaDown((int)MozaButton.Menu)) return true;
+#endif
+                return menu.WasPressedThisFrame();
+            }
+        }
 
         public bool RecenterDown
         {
-            get { return AimHand.stickClick.WasPressedThisFrame() || kbRecenter.WasPressedThisFrame(); }
+            get
+            {
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+                if (MozaDown(centerSeatButton)) return true;
+#endif
+                return AimHand.stickClick.WasPressedThisFrame() || kbRecenter.WasPressedThisFrame();
+            }
         }
 
         public bool HandTracked(bool rightHand) { return H(rightHand).pos.controls.Count > 0; }
@@ -161,22 +290,123 @@ namespace MorskoyBoy
             return true;
         }
 
-        /// <summary>Поза головы в пространстве трекинга.</summary>
-        public bool TryGetHead(out Vector3 pos, out Quaternion rot)
+        /// <summary>Ориентация головы. Позиция может временно отсутствовать при работающем вращении.</summary>
+        public bool TryGetHead(out Vector3 pos, out Quaternion rot, out bool positionTracked)
         {
-            pos = Vector3.zero; rot = Quaternion.identity;
-            if (hmdPos.controls.Count == 0 || hmdRot.controls.Count == 0) return false;
-            Quaternion r = hmdRot.ReadValue<Quaternion>();
-            if (!Valid(r)) return false;
-            pos = hmdPos.ReadValue<Vector3>();
-            rot = r;
+            XrDevice native = InputDevices.GetDeviceAtXRNode(XRNode.Head);
+            if (TryReadXrHead(native, out pos, out rot, out positionTracked)) return true;
+            XrDevice centerEye = InputDevices.GetDeviceAtXRNode(XRNode.CenterEye);
+            if (!centerEye.Equals(native) && TryReadXrHead(centerEye, out pos, out rot, out positionTracked)) return true;
+
+            var hmd = InputSystem.GetDevice<XRHMD>();
+            if (hmd == null || !hmd.enabled) return false;
+            var state = (InputTrackingState)hmd.trackingState.ReadValue();
+            if (!Tracked(state, hmd.isTracked.isPressed, InputTrackingState.Rotation)) return false;
+
+            // Некоторые раскладки дают только deviceRotation, даже если centerEyeRotation зарегистрирован.
+            rot = hmd.deviceRotation.ReadValue();
+            bool devicePose = Valid(rot);
+            if (!devicePose) rot = hmd.centerEyeRotation.ReadValue();
+            if (!Valid(rot)) return false;
+            rot = rot.normalized;
+            if (Tracked(state, hmd.isTracked.isPressed, InputTrackingState.Position))
+            {
+                pos = devicePose ? hmd.devicePosition.ReadValue() : hmd.centerEyePosition.ReadValue();
+                positionTracked = float.IsFinite(pos.sqrMagnitude);
+            }
             return true;
         }
 
-        // ---------- только для режима клавиатуры ----------
+        static bool TryReadXrHead(XrDevice device, out Vector3 pos, out Quaternion rot, out bool positionTracked)
+        {
+            pos = Vector3.zero;
+            rot = Quaternion.identity;
+            positionTracked = false;
+            if (!device.isValid) return false;
+            bool tracked = device.TryGetFeatureValue(XrUsages.isTracked, out bool isTracked) && isTracked;
+            device.TryGetFeatureValue(XrUsages.trackingState, out InputTrackingState state);
+            if (!Tracked(state, tracked, InputTrackingState.Rotation)) return false;
 
-        public int MenuStep { get { return kbUp.WasPressedThisFrame() ? -1 : (kbDown.WasPressedThisFrame() ? 1 : 0); } }
-        public bool ConfirmDown { get { return kbConfirm.WasPressedThisFrame(); } }
+            bool center = device.TryGetFeatureValue(XrUsages.centerEyeRotation, out rot) && Valid(rot);
+            if (!center && (!device.TryGetFeatureValue(XrUsages.deviceRotation, out rot) || !Valid(rot))) return false;
+            rot = rot.normalized;
+            if (Tracked(state, tracked, InputTrackingState.Position))
+            {
+                var primary = center ? XrUsages.centerEyePosition : XrUsages.devicePosition;
+                var fallback = center ? XrUsages.devicePosition : XrUsages.centerEyePosition;
+                positionTracked = (device.TryGetFeatureValue(primary, out pos) || device.TryGetFeatureValue(fallback, out pos))
+                                  && float.IsFinite(pos.sqrMagnitude);
+            }
+            return true;
+        }
+
+        static bool Tracked(InputTrackingState state, bool isTracked, InputTrackingState channel)
+        {
+            return state == InputTrackingState.None ? isTracked : (state & channel) != 0;
+        }
+
+        [ContextMenu("Ввод/Проверить камеру и руль")]
+        void ReportInput()
+        {
+            if (!Application.isPlaying)
+            {
+                Debug.Log("Ввод: запустите Play Mode, чтобы проверить гарнитуру и MOZA.", this);
+                return;
+            }
+
+            string head = TryGetHead(out _, out Quaternion rotation, out bool hasPosition)
+                ? $"XR · yaw {rotation.eulerAngles.y:F1}° · позиция {(hasPosition ? "есть" : "отсутствует")}"
+                : Desktop ? "мышь · осмотр с ПКМ" : "XR запущен, поворот головы отсутствует";
+            string wheel = "руль MOZA доступен в Windows";
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+            if (!mozaSteeringEnabled) wheel = "MOZA выключен в ShipInput";
+            else if (TryGetMozaRudder(out float rudder))
+                wheel = $"MOZA · угол {MozaWheelInput.SteeringAngleDegrees:F1}° · руль {rudder:+0.00;-0.00;0.00} · " +
+                    $"газ {MozaWheelInput.Throttle:P0} · тормоз {MozaWheelInput.Brake:P0}";
+            else wheel = $"MOZA · данных нет ({MozaWheelInput.LastError}). Проверьте руль в Pit House.";
+#endif
+            const string tag = "[MorskoyBoy Hardware]";
+            Debug.Log($"{tag} Камера: {head} · {wheel}", this);
+            Debug.Log(JoystickConnected
+                ? $"{tag} T.16000M: {T16000MInput.DeviceName} · X {JoystickAim.x:F2} · Y {JoystickAim.y:F2} · курок {T16000MInput.GetButton(T16000MButton.Trigger)}"
+                : $"{tag} T.16000M: данных нет. {T16000MManager.DescribeDevices()}", this);
+            PlatformAdapter platform = PlatformAdapter.I;
+            if (platform != null)
+            {
+                PlatformFrame frame = platform.Command;
+                Debug.Log($"{tag} X-DOF: {platform.OutputError ?? platform.OutputStatus} · сила {GameSettings.PlatformStrength:P0} · " +
+                    $"Pitch {frame.pitch:F2}°, Roll {frame.roll:F2}°, Yaw {frame.yaw:F2}°/с · " +
+                    $"Surge {frame.surge:F2}, Sway {frame.sway:F2}, Heave {frame.heave:F2} м/с²", this);
+            }
+            if (vest != null)
+            {
+                vest.TryGetVestStatus(out string status);
+                Debug.Log($"{tag} bHaptics: {status}", this);
+            }
+        }
+
+        public int MenuStep
+        {
+            get
+            {
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+                if (MozaDown((int)MozaButton.DpadUp)) return -1;
+                if (MozaDown((int)MozaButton.DpadDown)) return 1;
+#endif
+                return kbUp.WasPressedThisFrame() ? -1 : kbDown.WasPressedThisFrame() ? 1 : 0;
+            }
+        }
+
+        public bool ConfirmDown
+        {
+            get
+            {
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+                if (MozaDown((int)MozaButton.Start)) return true;
+#endif
+                return kbConfirm.WasPressedThisFrame() || AimHand.trigger.WasPressedThisFrame();
+            }
+        }
 
         public bool MouseLook(out Vector2 delta)
         {

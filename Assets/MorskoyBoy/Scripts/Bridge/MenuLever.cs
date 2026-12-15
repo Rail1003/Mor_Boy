@@ -87,8 +87,9 @@ namespace MorskoyBoy
             {
                 grabbedHand = -1;
             }
-            else if (input.Desktop)
+            else if (input.Desktop || (grabbedHand < 0 && (input.MenuStep != 0 || input.ConfirmDown)))
             {
+                grabbedHand = -1;
                 int step = input.MenuStep;
                 if (step != 0) SetIndex(Index + step, true, false);
                 if (input.ConfirmDown) Confirm();

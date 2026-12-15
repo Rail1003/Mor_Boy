@@ -54,6 +54,16 @@ namespace MorskoyBoy.EditorTools
             if (prefab == null) return null;
 
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            foreach (MonoBehaviour behaviour in instance.GetComponents<MonoBehaviour>())
+            {
+                if (behaviour == null || behaviour.GetType().FullName != "Bhaptics.SDK2.BhapticsSDK2") continue;
+                var settings = new SerializedObject(behaviour);
+                var autoRun = settings.FindProperty("autoRunBhapticsPlayer");
+                if (autoRun == null) continue;
+                autoRun.boolValue = true;
+                settings.ApplyModifiedPropertiesWithoutUndo();
+                PrefabUtility.RecordPrefabInstancePropertyModifications(behaviour);
+            }
             Undo.RegisterCreatedObjectUndo(instance, "Добавить bHaptics SDK2");
             EditorSceneManager.MarkSceneDirty(scene);
             return instance;

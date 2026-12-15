@@ -44,5 +44,19 @@ namespace MorskoyBoy
         }
 
         public static float Height(Vector3 p) { return Height(p.x, p.z, Time.time); }
+
+        /// <summary>Ускорение вверх в м/с² для точки, движущейся по поверхности волн.</summary>
+        public static float VerticalAcceleration(Vector3 position, Vector3 velocity, Vector3 acceleration, float time)
+        {
+            float result = 0f;
+            foreach (Wave wave in Waves)
+            {
+                float phase = wave.k * (wave.dx * position.x + wave.dz * position.z) - wave.omega * time;
+                float phaseRate = wave.k * (wave.dx * velocity.x + wave.dz * velocity.z) - wave.omega;
+                float phaseAccel = wave.k * (wave.dx * acceleration.x + wave.dz * acceleration.z);
+                result += wave.amp * (Mathf.Cos(phase) * phaseAccel - Mathf.Sin(phase) * phaseRate * phaseRate);
+            }
+            return result * Calm;
+        }
     }
 }

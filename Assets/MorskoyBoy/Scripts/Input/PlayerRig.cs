@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace MorskoyBoy
 {
@@ -35,7 +34,7 @@ namespace MorskoyBoy
         Transform anchor;
         Vector3 calibPos = Vector3.zero;
         Quaternion calibRot = Quaternion.identity;
-        bool calibrated;
+        bool calibrated, positionCalibrated;
         float trackedTime;
         float deskYaw, deskPitch;
 
@@ -62,8 +61,8 @@ namespace MorskoyBoy
         }
 
         void Awake() { I = this; }
-        void OnEnable() { InputSystem.onAfterUpdate += ApplyHeadPose; }
-        void OnDisable() { InputSystem.onAfterUpdate -= ApplyHeadPose; }
+        void OnEnable() { Application.onBeforeRender += ApplyHeadPose; }
+        void OnDisable() { Application.onBeforeRender -= ApplyHeadPose; }
         void OnDestroy() { if (I == this) I = null; }
 
         /// <summary>Посадить игрока в точку головы капитана на мостике.</summary>
@@ -79,14 +78,24 @@ namespace MorskoyBoy
         /// </summary>
         public void Calibrate()
         {
-            Vector3 hp; Quaternion hr;
-            if (ShipInput.I == null || !ShipInput.I.TryGetHead(out hp, out hr)) return;
+            ShipInput input = ShipInput.I;
+            if (input == null) return;
+            if (input.Desktop)
+            {
+                deskYaw = deskPitch = 0f;
+                return;
+            }
+            if (!input.TryGetHead(out Vector3 hp, out Quaternion hr, out bool positionTracked)) return;
             Vector3 f = hr * Vector3.forward;
             f.y = 0f;
             if (f.sqrMagnitude < 1e-4f) return;
             float yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
             calibRot = Quaternion.Euler(0f, -yaw, 0f);
-            calibPos = -(calibRot * hp);
+            if (positionTracked)
+            {
+                calibPos = -(calibRot * hp);
+                positionCalibrated = true;
+            }
             calibrated = true;
         }
 
@@ -106,25 +115,34 @@ namespace MorskoyBoy
                 }
                 cam.transform.localPosition = Vector3.zero;
                 cam.transform.localRotation = Quaternion.Euler(deskPitch, deskYaw, 0f);
+                trackedTime = 0f;
+                calibrated = positionCalibrated = false;
+                calibPos = Vector3.zero;
+                calibRot = Quaternion.identity;
                 return;
             }
 
-            // Первая автоматическая калибровка — через секунду после появления трекинга.
-            if (!calibrated)
+            // Ждём устойчивой позы перед первой калибровкой. Нулевая позиция допустима.
+            if ((!calibrated || !positionCalibrated) && input.TryGetHead(out _, out _, out bool positionTracked))
             {
-                Vector3 hp; Quaternion hr;
-                if (input.TryGetHead(out hp, out hr) && hp.sqrMagnitude > 1e-6f)
+                if (!calibrated || positionTracked)
                 {
                     trackedTime += Time.unscaledDeltaTime;
-                    if (trackedTime > 1f) Calibrate();
+                    if (trackedTime > 1f)
+                    {
+                        Calibrate();
+                        trackedTime = 0f;
+                    }
                 }
             }
+            else trackedTime = 0f;
         }
 
         void LateUpdate()
         {
             SnapToAnchor();
             ApplyTrackingSpace();
+            ApplyHeadPose();
         }
 
         void SnapToAnchor()
@@ -142,10 +160,12 @@ namespace MorskoyBoy
             Vector3 pos = desktop ? Vector3.zero : calibPos;
             Quaternion rot = desktop ? Quaternion.identity : calibRot;
 
-            if (!desktop && motionComp == MotionCompMode.SubtractPlatform && PlatformAdapter.I != null)
+            PlatformAdapter adapter = PlatformAdapter.I;
+            if (!desktop && motionComp == MotionCompMode.SubtractPlatform && adapter != null && adapter.IsSending)
             {
-                // Командный наклон платформы: тангаж «+» — вперёд, крен «+» — вправо.
-                Quaternion platform = Quaternion.Euler(PlatformAdapter.I.OutPitch, 0f, -PlatformAdapter.I.OutRoll);
+                // Компенсируем только командный наклон. Yaw и Heave в X-DOF — скорости/ускорения, не поза.
+                PlatformFrame command = adapter.Command;
+                Quaternion platform = Quaternion.Euler(command.pitch, 0f, command.roll);
                 Quaternion inv = Quaternion.Inverse(platform);
                 rot = inv * calibRot;
                 pos = platformPivot + inv * (calibPos - platformPivot);
@@ -155,14 +175,14 @@ namespace MorskoyBoy
             trackingSpace.localRotation = rot;
         }
 
-        // Вызывается после каждого обновления ввода, в том числе прямо перед рендером, — минимальная задержка головы.
+        // LateUpdate обновляет позу в кадре игры, onBeforeRender снимает актуальную позу для XR.
         void ApplyHeadPose()
         {
-            if (cam == null || ShipInput.I == null) return;
-            Vector3 p; Quaternion r;
-            if (ShipInput.I.TryGetHead(out p, out r))
+            ShipInput input = ShipInput.I;
+            if (cam == null || input == null || input.Desktop) return;
+            if (input.TryGetHead(out Vector3 p, out Quaternion r, out bool positionTracked))
             {
-                cam.transform.localPosition = p;
+                if (positionTracked) cam.transform.localPosition = p;
                 cam.transform.localRotation = r;
             }
         }

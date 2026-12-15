@@ -34,7 +34,7 @@ namespace MorskoyBoy
         public int ShipsAtStart { get; private set; }
         public int Survivors { get; private set; }
         public string[] MenuItems { get { return items; } }
-        public int MenuIndex { get { return bridge != null ? bridge.menuLever.Index : 0; } }
+        public int MenuIndex { get; private set; }
 
         [Header("Игрок")]
         public PlayerRig rig;
@@ -60,6 +60,9 @@ namespace MorskoyBoy
         [Header("Прицел")]
         public Transform reticle;
         public LineRenderer aimLine;
+        [Tooltip("Максимальная скорость поворота прицела джойстиком по горизонтали и вертикали, в градусах в секунду.")]
+        [SerializeField] Vector2 joystickAimSpeed = new Vector2(52f, 16f);
+        [SerializeField] bool invertJoystickAimY;
 
         ShipInput input;
         PlatformAdapter platform;
@@ -69,7 +72,9 @@ namespace MorskoyBoy
 
         string[] items = new string[0];
         MenuPage settingsReturn = MenuPage.Main;
-        bool busy, transferRunning, stickArmed = true, stickSteering;
+        bool busy, transferRunning, stickArmed = true, menuStickArmed;
+        bool recenterPending, joystickAiming;
+        float aimYaw, aimElevation;
         float victoryTimer, introTimer;
 
         public string MenuTitle
@@ -108,8 +113,6 @@ namespace MorskoyBoy
             hum = Sfx.Loop(Sfx.Hum, rig.cam.transform, 0.1f, false);
             if (sea != null && sea.follow == null) sea.follow = rig.transform;
 
-            bridge.menuLever.Confirmed += OnMenuConfirm;
-
             // Свой экземпляр материала прицела: его цвет меняется каждый кадр.
             reticleMat = reticle.GetComponent<Renderer>().material;
             HideAim();
@@ -121,6 +124,7 @@ namespace MorskoyBoy
             Sea.Calm = 0.3f;
             SpawnPlayerShip();
             State = GameState.Menu;
+            platform.HoldNeutral(true);
             OpenPage(MenuPage.Main);
             StartCoroutine(fader.Fade(0f, 1f));
         }
@@ -195,10 +199,8 @@ namespace MorskoyBoy
             s.SetPlayer(true);
             World.PlayerShip = s;
             rig.Follow(bridge.headAnchor);
-            // Рычаги встают на ход и руль нового корабля.
-            bridge.engineLever.SetIndex(s.motor.telegraph + 2, false);
-            bridge.rudderLever.SetValue(0f);
-            stickSteering = false;
+            bridge.SetHelm(0f);
+            joystickAiming = false;
         }
 
         /// <summary>Возврат в меню — перезагрузка сцены: всё снова стоит так, как расставлено в редакторе.</summary>
@@ -238,19 +240,21 @@ namespace MorskoyBoy
                         "Начать бой",
                         "Режим: " + GameModes.Title(Mode),
                         "Корабль: " + ShipLabel(),
+                        SeatCenterLabel(),
                         "Настройки",
                         "Выход из игры"
                     };
                     break;
                 case MenuPage.Pause:
-                    items = new[] { "Продолжить", "Настройки", "В главное меню" };
+                    items = new[] { "Продолжить", SeatCenterLabel(), "Настройки", "В главное меню" };
                     break;
                 case MenuPage.Settings:
                     items = new[]
                     {
                         "Сила платформы: " + Percent(GameSettings.PlatformStrength),
+                        platform.xDofEnabled ? "Вывод 4DoF: вкл." : "Вывод 4DoF: выкл.",
+                        "Тест наклона 4DoF",
                         "Громкость: " + Percent(GameSettings.Volume),
-                        "Калибровка кресла",
                         "Ведущая рука: " + (GameSettings.LeftHanded ? "левая" : "правая"),
                         "Назад"
                     };
@@ -263,10 +267,53 @@ namespace MorskoyBoy
 
         void OpenPage(MenuPage page)
         {
+            if (page != MenuPage.Settings) platform.CancelTiltTest();
             Page = page;
+            MenuIndex = 0;
+            menuStickArmed = false;
             RefreshItems();
-            bridge.menuLever.Active = page != MenuPage.None;
-            bridge.menuLever.SetCount(Mathf.Max(1, items.Length));
+        }
+
+        string SeatCenterLabel() => platform.SeatCenterHeld ? "Возобновить движение кресла" : "Центровка кресла";
+
+        void ToggleSeatCenter()
+        {
+            bool hold = !platform.SeatCenterHeld;
+            platform.SetSeatCenter(hold);
+            recenterPending = hold;
+            RefreshItems();
+        }
+
+        void UpdateMenu()
+        {
+            if (busy) return;
+            int modeStep = input.ModeStep;
+            if (Page == MenuPage.Main && modeStep != 0)
+            {
+                GameSettings.CycleMode(modeStep);
+                RefreshItems();
+                Sfx.Play2D(Sfx.Click, 0.7f);
+            }
+
+            int step = input.MenuStep;
+            float vertical = input.Move.y;
+            if (Mathf.Abs(vertical) < 0.3f) menuStickArmed = true;
+            else if (menuStickArmed && Mathf.Abs(vertical) > 0.6f)
+            {
+                menuStickArmed = false;
+                if (step == 0) step = vertical > 0f ? -1 : 1;
+            }
+            int next = Mathf.Clamp(MenuIndex + step, 0, items.Length - 1);
+            if (next != MenuIndex)
+            {
+                MenuIndex = next;
+                Sfx.Play2D(Sfx.Click, 0.7f);
+            }
+            if (input.ConfirmDown)
+            {
+                Sfx.Play2D(Sfx.Click, 1f);
+                OnMenuConfirm(MenuIndex);
+            }
         }
 
         void OnMenuConfirm(int index)
@@ -278,13 +325,15 @@ namespace MorskoyBoy
                     if (index == 0) StartCoroutine(StartBattle());
                     else if (index == 1) { GameSettings.CycleMode(); RefreshItems(); }
                     else if (index == 2) StartCoroutine(NextPlayerShip());
-                    else if (index == 3) { settingsReturn = MenuPage.Main; OpenPage(MenuPage.Settings); }
+                    else if (index == 3) ToggleSeatCenter();
+                    else if (index == 4) { settingsReturn = MenuPage.Main; OpenPage(MenuPage.Settings); }
                     else Quit();
                     break;
 
                 case MenuPage.Pause:
                     if (index == 0) Resume();
-                    else if (index == 1) { settingsReturn = MenuPage.Pause; OpenPage(MenuPage.Settings); }
+                    else if (index == 1) ToggleSeatCenter();
+                    else if (index == 2) { settingsReturn = MenuPage.Pause; OpenPage(MenuPage.Settings); }
                     else
                     {
                         Time.timeScale = 1f;
@@ -296,9 +345,15 @@ namespace MorskoyBoy
 
                 case MenuPage.Settings:
                     if (index == 0) GameSettings.CycleStrength();
-                    else if (index == 1) GameSettings.CycleVolume();
-                    else if (index == 2) rig.Calibrate();
-                    else if (index == 3) GameSettings.ToggleHand();
+                    else if (index == 1) platform.SetOutputEnabled(!platform.xDofEnabled);
+                    else if (index == 2)
+                    {
+                        if (platform.IsTiltTesting) platform.CancelTiltTest();
+                        else if (!platform.TryStartTiltTest())
+                            Debug.Log("4DoF: для теста включите вывод, снимите центровку и дождитесь нейтральной команды.", this);
+                    }
+                    else if (index == 3) GameSettings.CycleVolume();
+                    else if (index == 4) GameSettings.ToggleHand();
                     else { OpenPage(settingsReturn); return; }
                     RefreshItems();
                     break;
@@ -397,6 +452,7 @@ namespace MorskoyBoy
             }
 
             State = GameState.Intro;
+            platform.HoldNeutral(false);
             BattleTime = 0f;
             introTimer = 0f;
             stickArmed = true;
@@ -614,7 +670,12 @@ namespace MorskoyBoy
         {
             Ship ship = World.PlayerShip;
             TelemetryBus.FromShip(ship);
-            if (input.RecenterDown) rig.Calibrate();
+            if (input.RecenterDown) ToggleSeatCenter();
+            if (recenterPending && platform.NeutralCommand)
+            {
+                rig.Calibrate();
+                recenterPending = false;
+            }
 
             float speed01 = TelemetryBus.Current.speed01;
             if (hum != null)
@@ -623,11 +684,14 @@ namespace MorskoyBoy
                 hum.pitch = 0.8f + 0.5f * speed01;
             }
 
+            float rudder = ReadRudder();
+            bridge.SetHelm(rudder);
             if (Page != MenuPage.None)
             {
                 // Кнопка меню на паузе возвращает в бой.
                 bool inPause = Page == MenuPage.Pause || (Page == MenuPage.Settings && settingsReturn == MenuPage.Pause);
                 if (inPause && input.MenuDown && !busy) Resume();
+                else UpdateMenu();
                 return;
             }
 
@@ -635,7 +699,7 @@ namespace MorskoyBoy
             {
                 case GameState.Intro:
                     introTimer += Time.deltaTime;
-                    UpdatePlayerControl(ship);
+                    UpdatePlayerControl(ship, rudder);
                     CheckCollisions();
                     CheckTraitor();
                     if (IntroFinished())
@@ -648,7 +712,7 @@ namespace MorskoyBoy
 
                 case GameState.Battle:
                     BattleTime += Time.deltaTime;
-                    UpdatePlayerControl(ship);
+                    UpdatePlayerControl(ship, rudder);
                     CheckCollisions();
                     CheckTraitor();
                     CheckVictory();
@@ -661,7 +725,7 @@ namespace MorskoyBoy
                     break;
 
                 case GameState.Victory:
-                    UpdatePlayerControl(ship);
+                    UpdatePlayerControl(ship, rudder);
                     victoryTimer += Time.deltaTime;
                     if (!busy && (victoryTimer > 15f || (victoryTimer > 4f && input.FireDown)))
                         StartCoroutine(ReturnToMenu());
@@ -674,47 +738,35 @@ namespace MorskoyBoy
         }
 
         /// <summary>Схема управления из раздела 3 GDD.</summary>
-        void UpdatePlayerControl(Ship ship)
+        void UpdatePlayerControl(Ship ship, float rudder)
         {
             if (ship == null || !ship.IsAlive) { HideAim(); return; }
 
-            // Ход и руль задают рычаги мостика: их берут рукой. Стик двигает те же рычаги:
-            // вверх-вниз — телеграф на одно положение, влево-вправо — руль, отпущенный стик возвращает руль в ноль.
-            ControlLever engine = bridge.engineLever, rudder = bridge.rudderLever;
-            Vector2 move = input.Move;
-            if (Mathf.Abs(move.y) < 0.3f)
-            {
-                stickArmed = true;
-            }
-            else if (stickArmed && Mathf.Abs(move.y) > 0.6f)
+            ShipMotor motor = ship.motor;
+            motor.PedalDrive = input.PedalDrive;
+            if (motor.PedalDrive.HasValue)
             {
                 stickArmed = false;
-                int before = engine.Index;
-                engine.SetIndex(before + (move.y > 0f ? 1 : -1));
-                if (engine.Index != before) HapticsAdapter.Pulse(GameSettings.LeftHanded, 0.5f, 0.05f);
+                motor.telegraph = 0;
             }
-            if (Mathf.Abs(move.x) >= 0.15f)
+            else
             {
-                rudder.SetValue(move.x);
-                stickSteering = true;
+                float vertical = input.Move.y;
+                if (Mathf.Abs(vertical) < 0.3f) stickArmed = true;
+                else if (stickArmed && Mathf.Abs(vertical) > 0.6f)
+                {
+                    stickArmed = false;
+                    int before = motor.telegraph;
+                    motor.telegraph = Mathf.Clamp(before + (vertical > 0f ? 1 : -1), -2, 2);
+                    if (motor.telegraph != before) HapticsAdapter.Pulse(GameSettings.LeftHanded, 0.5f, 0.05f);
+                }
             }
-            else if (stickSteering)
-            {
-                rudder.SetValue(0f);
-                stickSteering = false;
-            }
-            ship.motor.telegraph = engine.Index - 2;
-            ship.motor.rudderCmd = rudder.Value;
+            motor.rudderCmd = rudder;
 
-            // Контроллер-указка: прицельная марка на воде и на цели, башни доворачиваются за ней.
-            Ray ray;
-            bool hasRay = input.TryGetAimRay(out ray);
             MainBattery battery = ship.battery;
-            if (hasRay)
-            {
-                battery.AimPoint = ComputeAimPoint(ray, ship.transform.position);
-                battery.HasAim = true;
-            }
+            bool hasRay = TryGetPlayerAimRay(ship.motor.heading, out Ray ray);
+            battery.HasAim = hasRay;
+            if (hasRay) battery.AimPoint = ComputeAimPoint(ray, ship.transform.position, joystickAiming);
 
             reticle.gameObject.SetActive(hasRay);
             if (hasRay)
@@ -733,7 +785,7 @@ namespace MorskoyBoy
                 Vfx.SetTint(reticleMat, c);
             }
 
-            bool showLine = hasRay && !input.Desktop;
+            bool showLine = hasRay && !joystickAiming && !input.Desktop;
             aimLine.enabled = showLine;
             if (showLine)
             {
@@ -742,10 +794,42 @@ namespace MorskoyBoy
             }
 
             // Курок — залп, когда башни навелись; затем перезарядка.
-            if (input.FireDown) battery.Fire();
+            if (hasRay && input.FireDown) battery.Fire();
         }
 
-        static Vector3 ComputeAimPoint(Ray ray, Vector3 shipPos)
+        float ReadRudder()
+        {
+            if (input.TryGetMozaRudder(out float wheel)) return wheel;
+            float steering = input.Move.x;
+            return Mathf.Abs(steering) >= 0.15f ? steering : 0f;
+        }
+
+        bool TryGetPlayerAimRay(float heading, out Ray ray)
+        {
+            if (!input.JoystickConnected)
+            {
+                joystickAiming = false;
+                return input.TryGetAimRay(out ray);
+            }
+
+            if (!joystickAiming)
+            {
+                aimYaw = 0f;
+                aimElevation = -1.5f;
+                joystickAiming = true;
+            }
+
+            Vector2 stick = input.JoystickAim;
+            float dt = Time.deltaTime;
+            aimYaw = Mathf.Repeat(aimYaw + stick.x * joystickAimSpeed.x * dt, 360f);
+            float vertical = invertJoystickAimY ? -stick.y : stick.y;
+            aimElevation = Mathf.Clamp(aimElevation + vertical * joystickAimSpeed.y * dt, -40f, 15f);
+            Vector3 direction = Quaternion.Euler(-aimElevation, heading + aimYaw, 0f) * Vector3.forward;
+            ray = new Ray(rig.cam.transform.position, direction);
+            return true;
+        }
+
+        static Vector3 ComputeAimPoint(Ray ray, Vector3 shipPos, bool keepElevation)
         {
             const float maxRange = 3000f;
             RaycastHit hit;
@@ -766,7 +850,7 @@ namespace MorskoyBoy
                 Vector3 fromShip = p - new Vector3(shipPos.x, 0f, shipPos.z);
                 if (fromShip.magnitude <= maxRange) return p;
             }
-            return origin + flatDir * maxRange;
+            return keepElevation ? ray.GetPoint(maxRange) : origin + flatDir * maxRange;
         }
 
         void HideAim()
