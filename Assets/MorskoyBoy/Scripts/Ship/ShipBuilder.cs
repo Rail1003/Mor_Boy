@@ -3,13 +3,6 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Корабль флота из модели в Resources/Ships, башни — отдельные вращающиеся объекты
-    /// (требования из раздела 8 GDD). Если модели нет — заглушка из примитивов с теми же точками:
-    /// BridgeAnchor, AimPoint и три башни с Muzzle.
-    /// Начало координат — центр корабля на ватерлинии, +Z — нос.
-    /// Корабли боя строятся в начале боя по каталогу (ShipCatalog) и встают в точки расстановки.
-    /// </summary>
     public static class ShipBuilder
     {
         static Material hullMat, deckMat, darkMat;
@@ -35,22 +28,15 @@ namespace MorskoyBoy
             return Vfx.Prim(PrimitiveType.Cylinder, name, parent, pos, scale, mat, true);
         }
 
-        /// <summary>
-        /// Модели кораблей в Resources/Ships: линкор Richelieu («Морской бой → Собрать модель линкора»)
-        /// и корабли флота («Морской бой → Собрать корабли флота»). В каждом префабе есть BridgeAnchor,
-        /// AimPoint, BridgeShell и башни Turret* с Barrels/Muzzle.
-        /// </summary>
         public const string DefaultModel = "Richelieu";
 
         public static Ship Build(string shipName) { return Build(shipName, DefaultModel); }
 
-        /// <param name="modelId">Имя префаба в Resources/Ships.</param>
         public static Ship Build(string shipName, string modelId)
         {
             return Build(shipName, Resources.Load<GameObject>("Ships/" + modelId));
         }
 
-        /// <param name="model">Префаб модели (из каталога кораблей); null — заглушка из примитивов.</param>
         public static Ship Build(string shipName, GameObject model)
         {
             return model != null ? BuildFromModel(shipName, model) : BuildPrimitive(shipName);
@@ -66,11 +52,9 @@ namespace MorskoyBoy
             inst.name = model.name;
             Transform m = inst.transform;
 
-            // Ship — первым: остальные компоненты находят его в Awake (во время игры Awake срабатывает сразу).
             var ship = rootGo.AddComponent<Ship>();
 
-            // Башни — объекты Turret* со стволами Barrels и точкой Muzzle; число и глубина в иерархии любые.
-            // Башня может стоять развёрнутой к корме — её ось и есть центр сектора (см. Turret).
+            // Башни
             var turrets = new List<Turret>();
             foreach (Transform t in m.GetComponentsInChildren<Transform>(true))
             {
@@ -89,7 +73,7 @@ namespace MorskoyBoy
                 shell.SetParent(m, false);
             }
 
-            // Ракетные установки — точки Missile* (пуск по оси Z точки).
+            // Ракетные установки
             var launchers = new List<Transform>();
             foreach (Transform t in m.GetComponentsInChildren<Transform>(true))
                 if (t.name.StartsWith("Missile")) launchers.Add(t);
@@ -111,12 +95,12 @@ namespace MorskoyBoy
             if (World.Root != null) root.SetParent(World.Root, false);
             var ship = rootGo.AddComponent<Ship>();
 
-            // Корпус: осадка 3 м, борт 6 м, длина около 160 м.
+            // Корпус
             Box("Hull", root, new Vector3(0f, 1.5f, -5f), new Vector3(22f, 9f, 150f), hullMat);
             var bow = Box("Bow", root, new Vector3(0f, 1.5f, 70f), new Vector3(15.5f, 9f, 15.5f), hullMat);
             bow.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
 
-            // Надстройка и башня мостика.
+            // Надстройка
             Box("Superstructure", root, new Vector3(0f, 10.5f, 5f), new Vector3(14f, 9f, 30f), deckMat);
             Box("Tower", root, new Vector3(0f, 18f, 8f), new Vector3(9f, 6f, 12f), hullMat);
             Cyl("Funnel1", root, new Vector3(0f, 20f, -4f), new Vector3(5f, 5f, 5f), darkMat);
@@ -124,7 +108,7 @@ namespace MorskoyBoy
             Cyl("Mast", root, new Vector3(0f, 29f, 0f), new Vector3(0.8f, 8f, 0.8f), darkMat);
             Box("Barbette", root, new Vector3(0f, 7.75f, 36f), new Vector3(9f, 3.5f, 9f), deckMat);
 
-            // Мостик: у корабля игрока сюда ставится интерьер (Bridge), у союзников — коробка-заглушка.
+            // Мостик
             var anchor = new GameObject("BridgeAnchor").transform;
             anchor.SetParent(root, false);
             anchor.localPosition = new Vector3(0f, 21f, 9.5f);
@@ -134,7 +118,7 @@ namespace MorskoyBoy
             aim.SetParent(root, false);
             aim.localPosition = new Vector3(0f, 8f, 0f);
 
-            // Главный калибр: две башни в носу, одна в корме.
+            // Главный калибр
             var turrets = new[]
             {
                 MakeTurret(root, "TurretA", new Vector3(0f, 6f, 52f), 0f),

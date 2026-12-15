@@ -4,29 +4,10 @@ using UnityEngine;
 
 namespace MOZA
 {
-    /// <summary>
-    /// Опрашивает руль MOZA через MOZA SDK и раскладывает данные в
-    /// <see cref="MozaWheelInput"/>.
-    ///
-    /// Создаётся автоматически перед загрузкой первой сцены и живёт до выхода
-    /// из игры, поэтому добавлять его на объект не нужно.
-    ///
-    /// Для работы на компьютере должен быть установлен и запущен MOZA Pit House:
-    /// SDK получает данные руля через него.
-    ///
-    /// DefaultExecutionOrder = -1000: менеджер отрабатывает раньше всех
-    /// скриптов, читающих MozaWheelInput, иначе GetButtonDown у них опаздывал
-    /// бы на кадр.
-    /// </summary>
     [DefaultExecutionOrder(-1000)]
     [AddComponentMenu("")]
     public sealed class MozaWheelManager : MonoBehaviour
     {
-        /// <summary>
-        /// Создавать менеджер автоматически. Если руль MOZA в проекте нужен
-        /// не всегда, выключите флаг из статического конструктора своего кода
-        /// и добавьте компонент на объект вручную.
-        /// </summary>
         public static bool AutoCreate = true;
 
         private static MozaWheelManager _instance;
@@ -119,9 +100,6 @@ namespace MOZA
 
             MozaWheelInput.SetError(error);
 
-            // COLLECTIONCYCLEDATALOSS — кадр был слишком долгим (загрузка сцены,
-            // пауза отладчика), и кольцевой буфер SDK переполнился. Часть щелчков
-            // потеряна, но оси и состояние кнопок валидны: руль НЕ отключён.
             if (error != ERRORCODE.NORMAL && error != ERRORCODE.COLLECTIONCYCLEDATALOSS)
             {
                 MozaWheelInput.SetConnected(false);
@@ -134,8 +112,7 @@ namespace MOZA
             ReadButtons(data);
             ReadKnobs(data);
 
-            // Событие подключения — после разбора, чтобы подписчики сразу
-            // видели настоящие значения, а не нули.
+            // Подключение
             MozaWheelInput.SetConnected(true);
         }
 
@@ -171,13 +148,6 @@ namespace MOZA
                 Axis01(data.clutchIndependentShaftR));
         }
 
-        /// <summary>
-        /// Кнопки. SDK отдаёт по каждой кнопке состояние на начало цикла опроса
-        /// (startValue) и число изменений внутри цикла (changeNum, -1 — ни одного).
-        /// Нажатия и отпускания считаем сами: встроенный PressNum() возвращает
-        /// половину числа изменений с округлением вверх, то есть 1 и при
-        /// отпускании кнопки.
-        /// </summary>
         private static void ReadButtons(HIDData data)
         {
             var left = ToDirection(data.leftRocker5_8.LastDir());
@@ -202,9 +172,6 @@ namespace MOZA
                 int presses = button.startValue ? even : odd;
                 int releases = button.startValue ? odd : even;
 
-                // Если крестовина в Pit House переведена в режим hat switch,
-                // кнопки 5-12 в buttons[] молчат, а направление приходит только
-                // в leftRocker/rightRocker. Сводим его обратно в кнопки.
                 if (number >= 5 && number <= 12)
                 {
                     level |= RockerHolds(number, left, right);
@@ -216,7 +183,6 @@ namespace MOZA
 
         private static void ReadKnobs(HIDData data)
         {
-            // GetOffset() — сумма щелчков энкодера за цикл опроса со знаком.
             MozaWheelInput.SetKnobs(data.knobL45_46.GetOffset(), data.knobR47_48.GetOffset());
 
             MozaWheelInput.SetSelector(0, data.multiSegmentKnob26_27or53_64.GetLastKey());
@@ -226,7 +192,6 @@ namespace MOZA
             MozaWheelInput.SetSelector(4, data.multiSegmentKnob43_44or101_112.GetLastKey());
         }
 
-        /// <summary>Ось int16 (-32768..32767) в диапазон 0..1.</summary>
         private static float Axis01(short raw) => Mathf.Clamp01((raw + 32768f) / 65535f);
 
         private static int ToGear(GEAR gear)
@@ -249,7 +214,7 @@ namespace MOZA
         {
             MozaDirection dir = number <= 8 ? left : right;
 
-            switch ((number - 5) % 4) // 0 = верх, 1 = право, 2 = низ, 3 = лево
+            switch ((number - 5) % 4) // 0 ↑ по часовой
             {
                 case 0: return dir == MozaDirection.Up || dir == MozaDirection.UpLeft || dir == MozaDirection.UpRight;
                 case 1: return dir == MozaDirection.Right || dir == MozaDirection.UpRight || dir == MozaDirection.DownRight;
@@ -258,7 +223,7 @@ namespace MOZA
             }
         }
 
-        // Имена в SDK с опечатками (DOWM) — так в оригинале.
+        // Опечатки SDK
         private static MozaDirection ToDirection(ROCKEREDIR dir)
         {
             switch (dir)

@@ -2,10 +2,8 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>Волны: одна функция высоты и для картинки, и для качки кораблей (раздел 8 GDD, «Вода»).</summary>
     public static class Sea
     {
-        /// <summary>0..1 — множитель волнения. В меню корабль стоит на спокойной воде.</summary>
         public static float Calm = 1f;
 
         struct Wave { public float dx, dz, k, omega, amp; }
@@ -17,7 +15,7 @@ namespace MorskoyBoy
             Wave w;
             w.dx = dirX / len; w.dz = dirZ / len;
             w.k = 2f * Mathf.PI / length;
-            w.omega = Mathf.Sqrt(9.81f * w.k);   // дисперсия волн на глубокой воде
+            w.omega = Mathf.Sqrt(9.81f * w.k);   // Глубокая вода
             w.amp = amp;
             return w;
         }
@@ -45,7 +43,6 @@ namespace MorskoyBoy
 
         public static float Height(Vector3 p) { return Height(p.x, p.z, Time.time); }
 
-        /// <summary>Ускорение вверх в м/с² для точки, движущейся по поверхности волн.</summary>
         public static float VerticalAcceleration(Vector3 position, Vector3 velocity, Vector3 acceleration, float time)
         {
             float result = 0f;

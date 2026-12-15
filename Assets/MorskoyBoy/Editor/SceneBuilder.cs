@@ -7,22 +7,13 @@ using UnityEngine.SceneManagement;
 
 namespace MorskoyBoy.EditorTools
 {
-    /// <summary>
-    /// Сборка сцены боя из кода. Запускается один раз — или снова, чтобы начать с чистого листа.
-    /// Дальше сцена правится прямо в редакторе: точки расстановки, мостик, свет, материалы, настройки компонентов.
-    /// Корабли боя случайные (каталог кораблей) и появляются во время игры в точках расстановки (см. GameManager).
-    ///
-    /// Материалы и меши, которые строители создают кодом, сохраняются ассетами в Generated — их тоже
-    /// можно править. Пересборка затирает и сцену, и Generated.
-    /// </summary>
     public static class SceneBuilder
     {
         public const string ScenePath = "Assets/MorskoyBoy/Scenes/Battle.unity";
         const string GeneratedPath = "Assets/MorskoyBoy/Generated";
         const string CrosshairPath = "Assets/ThirdParty/Kenney/CrosshairPack/Glow/crosshair-007.png";
 
-        // Расстановка в начале боя: игрок в центре, союзники уступом по бокам; противник напротив —
-        // босс, четыре пришельца дугой или вражеская эскадра строем фронта носом к флоту.
+        // Стартовая расстановка
         static readonly Vector3[] AllyPositions = { new Vector3(-300f, 0f, -40f), new Vector3(300f, 0f, -80f), new Vector3(-600f, 0f, -120f) };
         static readonly Vector3 BossPosition = new Vector3(0f, 0f, 1100f);
         static readonly Vector3[] AlienPositions = { new Vector3(-500f, 0f, 950f), new Vector3(-170f, 0f, 1050f), new Vector3(170f, 0f, 1050f), new Vector3(500f, 0f, 950f) };
@@ -40,7 +31,7 @@ namespace MorskoyBoy.EditorTools
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             AssetDatabase.DeleteAsset(GeneratedPath);
 
-            // --- игровой цикл, ввод, платформа, вибро ---
+            // Игровой цикл
             var gm = new GameObject("MorskoyBoy").AddComponent<GameManager>();
             gm.gameObject.AddComponent<ShipInput>();
             gm.gameObject.AddComponent<PlatformAdapter>();
@@ -48,19 +39,19 @@ namespace MorskoyBoy.EditorTools
             gm.gameObject.AddComponent<BhapticsAdapter>();
             BhapticsSetup.EnsurePrefab(scene);
 
-            // --- игрок: риг с камерой-головой, затемнение перед глазами; небо и море ---
+            // Риг игрока
             gm.rig = PlayerRig.Create();
             gm.fader = ScreenFader.Create(gm.rig.cam.transform);
             SetupEnvironment(gm.rig.cam);
             gm.sea = SeaSurface.Create(null);
             gm.sea.follow = gm.rig.transform;
 
-            // --- мостик: в игре переезжает на корабль игрока; здесь стоит на высоте рубки над его точкой ---
+            // Мостик
             gm.bridge = Bridge.Build();
             gm.bridge.transform.position = new Vector3(0f, 20f, 0f);
             gm.rig.Follow(gm.bridge.headAnchor);
 
-            // --- точки расстановки и каталог кораблей ---
+            // Расстановка
             CatalogBuilder.Refresh();
             gm.catalog = CatalogBuilder.Load();
             Transform slots = new GameObject("Slots").transform;
@@ -79,7 +70,7 @@ namespace MorskoyBoy.EditorTools
             EnsureFolder("Assets/MorskoyBoy/Scenes");
             EditorSceneManager.SaveScene(scene, ScenePath);
 
-            // Сцена — первой в списке сборки.
+            // Стартовая сцена
             var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
             scenes.RemoveAll(s => s.path == ScenePath);
             scenes.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
@@ -100,7 +91,6 @@ namespace MorskoyBoy.EditorTools
             return slot;
         }
 
-        /// <summary>Сумерки над открытым морем: холодный свет, туман к горизонту (раздел 6 GDD, «Арена»).</summary>
         static void SetupEnvironment(Camera cam)
         {
             var sunGo = new GameObject("Sun");
@@ -140,10 +130,6 @@ namespace MorskoyBoy.EditorTools
             }
         }
 
-        /// <summary>
-        /// Прицельная марка — перекрестие Kenney (Crosshair Pack, CC0) поверх всего, — и тонкий луч
-        /// от контроллера-указки; показывает их GameManager. Нет текстуры или шейдера — марка-шар.
-        /// </summary>
         static void BuildAim(GameManager gm)
         {
             var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(CrosshairPath);
@@ -182,10 +168,6 @@ namespace MorskoyBoy.EditorTools
             gm.aimLine.enabled = false;
         }
 
-        /// <summary>
-        /// Строители создают материалы и меши в памяти; чтобы сцена их сохранила и их можно было править,
-        /// каждый становится ассетом в Generated. Модели из префабов уже ассеты — их не трогаем.
-        /// </summary>
         static void SaveGenerated(Scene scene)
         {
             var saved = new HashSet<Object>();
@@ -198,7 +180,6 @@ namespace MorskoyBoy.EditorTools
                     SaveAsset(f.sharedMesh, f.gameObject.name, "Meshes", ".asset", saved);
                 foreach (MeshCollider c in root.GetComponentsInChildren<MeshCollider>(true))
                     SaveAsset(c.sharedMesh, c.gameObject.name, "Meshes", ".asset", saved);
-                // Нарисованные кодом картинки экранов мостика (шкала РЛС, циферблат, помехи).
                 foreach (UnityEngine.UI.RawImage img in root.GetComponentsInChildren<UnityEngine.UI.RawImage>(true))
                     SaveAsset(img.texture, img.gameObject.name, "Textures", ".asset", saved);
             }

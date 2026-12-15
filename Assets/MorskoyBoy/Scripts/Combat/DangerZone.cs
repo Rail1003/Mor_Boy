@@ -5,17 +5,6 @@ namespace MorskoyBoy
 {
     public enum ZoneShape { Circle, Strip, Ring }
 
-    /// <summary>
-    /// Зона поражения: куда придёт удар врага. Появляется на воде заранее, до выстрела, и видна на РЛС мостика.
-    /// Враг ставит её туда, где окажется цель, если не сменит курс и ход, — уйти можно рулём или телеграфом.
-    ///
-    /// На воде: светящаяся заливка, контур и полупрозрачная «стена» по краю, видная издалека. Внутри растёт
-    /// яркое ядро — когда оно доходит до контура, приходит удар. Красная зона — удар по игроку (или игрок
-    /// в ней), оранжевая — по другому кораблю.
-    ///  • Circle — залп, сгустки, бомбардировка, ракеты;
-    ///  • Strip — полоса, по которой пройдёт луч; по мере прохода луча пройденная часть гаснет;
-    ///  • Ring — расходящееся кольцо ударной волны (только для РЛС, на воде его рисует ShockRing).
-    /// </summary>
     public class DangerZone : MonoBehaviour
     {
         public static readonly List<DangerZone> All = new List<DangerZone>();
@@ -27,7 +16,7 @@ namespace MorskoyBoy
         const float Lift = 1f;            // м над волной
         const float FadeTime = 0.6f;
         const int CircleSegments = 48;
-        const int StripSegments = 18;     // на каждую длинную сторону
+        const int StripSegments = 18;     // На сторону
 
         static float lastAlarm = -99f;
 
@@ -48,13 +37,11 @@ namespace MorskoyBoy
         public float TimeLeft { get { return Mathf.Max(0f, ImpactTime - Time.time); } }
         public bool Hot { get { return Time.time >= ImpactTime; } }
         public bool Fading { get { return Time.time > EndTime; } }
-        /// <summary>0 — зона только появилась, 1 — удар.</summary>
         public float Countdown01
         {
             get { return ImpactTime > StartTime ? Mathf.Clamp01((Time.time - StartTime) / (ImpactTime - StartTime)) : 1f; }
         }
 
-        /// <summary>Игрок попадёт под удар, если не сменит курс и ход. Увернулся — зона из красной становится оранжевой.</summary>
         public bool ForPlayer
         {
             get
@@ -65,15 +52,15 @@ namespace MorskoyBoy
             }
         }
 
-        bool centerHit;          // удар по площади (бомбардировка): попадает, если в круге центр корабля
-        Vector3[] poly;          // контур на воде (y = 0), выпуклый
+        bool centerHit;          // По площади
+        Vector3[] poly;          // Контур, y = 0
         Vector3[] verts;
         Color[] cols;
         Mesh mesh;
         LineRenderer outline;
         float phase;
 
-        // ---------- создание ----------
+        // Создание
 
         static DangerZone Make(GameObject host, ZoneShape shape, Ship target, float impactIn, float duration)
         {
@@ -92,10 +79,6 @@ namespace MorskoyBoy
             return z;
         }
 
-        /// <summary>
-        /// Круг: удар через impactIn с, сыплется ещё duration с (залп из нескольких снарядов).
-        /// centerHit — удар по площади: опасно, только если в круг заходит центр корабля, а не любой край корпуса.
-        /// </summary>
         public static DangerZone Circle(Vector3 center, float radius, float impactIn, float duration, Ship target, bool centerHit = false)
         {
             var z = Make(null, ZoneShape.Circle, target, impactIn, duration);
@@ -107,7 +90,6 @@ namespace MorskoyBoy
             return z;
         }
 
-        /// <summary>Полоса шириной 2·halfWidth от a до b: луч войдёт в неё через impactIn с и пройдёт за duration с.</summary>
         public static DangerZone Strip(Vector3 a, Vector3 b, float halfWidth, float impactIn, float duration, Ship target)
         {
             var z = Make(null, ZoneShape.Strip, target, impactIn, duration);
@@ -120,7 +102,6 @@ namespace MorskoyBoy
             return z;
         }
 
-        /// <summary>Кольцо ударной волны: живёт на объекте волны, радиус ставит она сама.</summary>
         public static DangerZone Ring(GameObject host, Vector3 center)
         {
             var z = Make(host, ZoneShape.Ring, null, 0f, float.PositiveInfinity);
@@ -130,7 +111,6 @@ namespace MorskoyBoy
 
         public void SetRadius(float r) { Radius = r; }
 
-        /// <summary>Луч прошёл часть полосы: она гаснет, зона сжимается к концу b.</summary>
         public void SetStripStart(Vector3 a)
         {
             A = Flat(a);
@@ -138,7 +118,6 @@ namespace MorskoyBoy
             if (poly != null) FillPoly();
         }
 
-        /// <summary>Удара не будет (стрелок погиб, цель потеряна): зона быстро гаснет.</summary>
         public void Cancel()
         {
             float now = Time.time;
@@ -146,7 +125,6 @@ namespace MorskoyBoy
             if (ImpactTime > now) ImpactTime = now;
         }
 
-        /// <summary>Где окажется корабль через t секунд, если не тронет руль и телеграф: по дуге текущего поворота.</summary>
         public static Vector3 Predict(Ship s, float t)
         {
             float heading;
@@ -168,10 +146,6 @@ namespace MorskoyBoy
             return p + new Vector3(Mathf.Cos(h0) - Mathf.Cos(h1), 0f, Mathf.Sin(h1) - Mathf.Sin(h0)) * (v / w);
         }
 
-        /// <summary>
-        /// Попадёт ли удар в корабль, если тот не сменит курс и ход: корпус (отрезок от кормы до носа)
-        /// в момент удара заходит в зону. У луча считается центр корабля — так бьёт сам луч.
-        /// </summary>
         public bool WillHit(Ship s)
         {
             if (s == null || !s.IsAlive || Shape == ZoneShape.Ring || Fading) return false;
@@ -180,7 +154,6 @@ namespace MorskoyBoy
             return HitsPose(p, heading, s.hullLength * 0.45f, s.hullBeam * 0.5f);
         }
 
-        /// <summary>Заденет ли удар корабль, стоящий так: центр pos, курс headingDeg, полудлина и полуширина корпуса.</summary>
         public bool HitsPose(Vector3 pos, float headingDeg, float halfLength, float halfBeam)
         {
             if (Shape == ZoneShape.Ring) return false;
@@ -192,23 +165,14 @@ namespace MorskoyBoy
             return (Center - (a + ab * k)).magnitude <= Radius + halfBeam;
         }
 
-        /// <summary>
-        /// Удар флоту не по своему: флот стреляет только по изменнику, и его залп опасен лишь цели —
-        /// союзникам их собственные снаряды не страшны.
-        /// </summary>
         public bool OnlyTarget { get; set; }
 
-        /// <summary>
-        /// Опасен ли удар этому кораблю: пришельцы и вражеские корабли бьют по флоту, залп флота по изменнику —
-        /// только по нему. Кольцо ударной волны не обойти, его ИИ не учитывает.
-        /// </summary>
         public bool Threatens(Ship s)
         {
             if (s == null || !s.IsAlive || Shape == ZoneShape.Ring || Fading) return false;
             return OnlyTarget ? s == Target : s.Team == Team.Fleet;
         }
 
-        /// <summary>Выстрел ушёл позже, чем планировалось: удар через impactIn с, длится duration с.</summary>
         public void SetImpact(float impactIn, float duration)
         {
             ImpactTime = Time.time + Mathf.Max(0.05f, impactIn);
@@ -240,7 +204,6 @@ namespace MorskoyBoy
 
         static Vector3 Flat(Vector3 v) { return new Vector3(v.x, 0f, v.z); }
 
-        /// <summary>Короткий сигнал на мостике, если удар идёт по игроку.</summary>
         void Warn()
         {
             bool aimed = Target != null && Target == World.PlayerShip;
@@ -249,7 +212,7 @@ namespace MorskoyBoy
             Sfx.Play2D(Sfx.Warning, 0.55f);
         }
 
-        // ---------- вид на воде ----------
+        // Контур на воде
 
         void BuildVisual()
         {
@@ -257,7 +220,6 @@ namespace MorskoyBoy
             FillPoly();
             int n = poly.Length;
 
-            // Вершины: центр, ядро, край ядра, контур заливки, низ и верх стены.
             verts = new Vector3[5 * n + 1];
             cols = new Color[verts.Length];
             var tris = new List<int>(n * 24);
@@ -291,7 +253,6 @@ namespace MorskoyBoy
             Refresh(0f);
         }
 
-        /// <summary>Четырёхугольник между кольцом ring и следующим за ним (ring + n).</summary>
         static void Quad(List<int> tris, int ring, int i, int j, int n)
         {
             int a = ring + i, b = ring + j, c = ring + n + i, d = ring + n + j;
@@ -336,7 +297,7 @@ namespace MorskoyBoy
             float now = Time.time;
             float c = Countdown01;
             bool hot = now >= ImpactTime;
-            // Пульс всё чаще к удару; во время удара зона горит ровно.
+            // Пульсация
             phase += Time.deltaTime * Mathf.Lerp(2.5f, 11f, c) * 2f * Mathf.PI;
             float pulse = hot ? 1f : 0.65f + 0.35f * Mathf.Sin(phase);
             Color baseColor = ForPlayer ? PlayerColor : OtherColor;

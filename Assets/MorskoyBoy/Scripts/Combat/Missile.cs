@@ -2,15 +2,10 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Противокорабельная ракета (пусковые установки «Котора»). Стартует по оси установки, разгоняется,
-    /// идёт к точке прицеливания чуть выше неё и в конце пикирует. Прямое попадание — полный урон,
-    /// разрыв рядом — половина с затуханием по расстоянию. Цели — противоположная сторона.
-    /// </summary>
     public class Missile : MonoBehaviour
     {
         const float Speed = 210f;        // м/с маршевая
-        const float Boost = 0.8f;        // с разгона по оси установки
+        const float Boost = 0.8f;        // Разгон, с
         const float TurnRate = 70f;      // град/с
         const float BlastRadius = 40f;
         const float MaxLife = 25f;
@@ -56,14 +51,12 @@ namespace MorskoyBoy
             float speed = Mathf.Lerp(Speed * 0.4f, Speed, Mathf.Clamp01(life / Boost));
             if (life > Boost * 0.5f)
             {
-                // Издалека — чуть выше цели, у цели — прямо в неё.
                 float dist = Vector3.Distance(pos, target);
                 Vector3 aim = target + Vector3.up * Mathf.Clamp(dist * 0.04f, 0f, 25f);
                 dir = Vector3.RotateTowards(dir, (aim - pos).normalized, TurnRate * Mathf.Deg2Rad * dt, 0f);
             }
             Vector3 next = pos + dir * speed * dt;
 
-            // Первые мгновения полёта не проверяем: ракета ещё рядом со своим кораблём.
             if (life > 0.3f)
             {
                 RaycastHit hit;
@@ -94,7 +87,6 @@ namespace MorskoyBoy
                 World.ReportHit(fromPlayer, direct, damage);
             }
 
-            // Разрыв рядом: половина урона, слабее к краю — всем, кого эта ракета вправе задеть.
             for (int i = 0; i < World.Enemies.Count; i++) Blast(World.Enemies[i], direct, p);
             for (int i = 0; i < World.Fleet.Count; i++) Blast(World.Fleet[i], direct, p);
             Destroy(gameObject);

@@ -5,9 +5,6 @@ using System;
 
 namespace Bhaptics.SDK2.Glove
 {
-    /// <summary>
-    /// Handles haptic feedback for Bhaptics Physics Glove.
-    /// </summary>
     public class BhapticsPhysicsGlove : MonoBehaviour
     {
         private const float MotorIntensityCorrectionWithDecay = 0.8f;
@@ -55,27 +52,11 @@ namespace Bhaptics.SDK2.Glove
             }
         }
 
-        /// <summary>
-        /// Changes the haptic mode.
-        /// </summary>
-        /// <param name="mode">The new haptic mode.</param>
         public void ChangeHapticMode(BhapticsPhysicsGloveSettings.HapticMode mode)
         {
             hapticSettings.hapticMode = mode;
         }
 
-        /// <summary>
-        /// Plays haptic feedback on a specified finger.
-        /// </summary>
-        /// <param name="position">
-        /// <para>type of device</para>
-        /// <para> 8 = <see cref="PositionType.GloveL"/> || 9 = <see cref="PositionType.GloveR"/> </para>
-        /// </param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
-        /// <param name="intensity">Intensity of the haptic feedback.</param>
         private void PlayHaptic(PositionType position, int fingerIndex, float intensity)
         {
             var currentTime = Time.time * 1000;
@@ -108,91 +89,30 @@ namespace Bhaptics.SDK2.Glove
         }
 
         #region EnterHaptic
-        /// <summary>
-        /// Sends enter haptic feedback.
-        /// </summary>
-        /// <param name="isLeft">Indicates if the left glove is used.</param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
         public void SendEnterHaptic(bool isLeft, int fingerIndex)
         {
             SendEnterHaptic(isLeft, fingerIndex, hapticSettings.velocityChangeMax * Vector3.forward);
         }
-        /// <summary>
-        /// Sends enter haptic feedback with collision.
-        /// </summary>
-        /// <param name="isLeft">Indicates if the left glove is used.</param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
-        /// <param name="collision">Collision data.</param>
         public void SendEnterHaptic(bool isLeft, int fingerIndex, Collision collision)
         {
             SendEnterHaptic(isLeft, fingerIndex, collision.relativeVelocity);
         }
 
-        /// <summary>
-        /// Sends enter haptic feedback with velocity.
-        /// </summary>
-        /// <param name="isLeft">Indicates if the left glove is used.</param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
-        /// <param name="velocity">Velocity data.</param>
         public void SendEnterHaptic(bool isLeft, int fingerIndex, Vector3 velocity)
         {
             SendEnterHaptic(isLeft ? PositionType.GloveL : PositionType.GloveR, fingerIndex, velocity);
         }
 
-        /// <summary>
-        /// Sends enter haptic feedback with position data.
-        /// </summary>
-        /// <param name="position">
-        /// <para>type of device</para>
-        /// <para> 8 = <see cref="PositionType.GloveL"/> || 9 = <see cref="PositionType.GloveR"/> </para>
-        /// </param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
         public void SendEnterHaptic(PositionType position, int fingerIndex)
         {
             SendEnterHaptic(position, fingerIndex, hapticSettings.velocityChangeMax * Vector3.forward);
         }
 
-        /// <summary>
-        /// Sends enter haptic feedback with collision and position data.
-        /// </summary>
-        /// <param name="position">
-        /// <para>type of device</para>
-        /// <para> 8 = <see cref="PositionType.GloveL"/> || 9 = <see cref="PositionType.GloveR"/> </para>
-        /// </param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
-        /// <param name="collision">Collision data.</param>
         public void SendEnterHaptic(PositionType position, int fingerIndex, Collision collision)
         {
             SendEnterHaptic(position, fingerIndex, collision.relativeVelocity);
         }
 
-        /// <summary>
-        /// Sends enter haptic feedback with velocity and position data.
-        /// </summary>
-        /// <param name="position">
-        /// <para>type of device</para>
-        /// <para> 8 = <see cref="PositionType.GloveL"/> || 9 = <see cref="PositionType.GloveR"/> </para>
-        /// </param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
-        /// <param name="velocity">Velocity data.</param>
         public void SendEnterHaptic(PositionType position, int fingerIndex, Vector3 velocity)
         {
             float motorValue = 0f;
@@ -223,60 +143,21 @@ namespace Bhaptics.SDK2.Glove
         #endregion
 
         #region StayHaptic
-        /// <summary>
-        /// Sends stay haptic feedback.
-        /// </summary>
-        /// <param name="isLeft">Indicates if the left glove is used.</param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
         public void SendStayHaptic(bool isLeft, int fingerIndex)
         {
             SendStayHaptic(isLeft, fingerIndex, this.transform, this.transform);
         }
 
-        /// <summary>
-        /// Sends stay haptic feedback with transform data.
-        /// </summary>
-        /// <param name="isLeft">Indicates if the left glove is used.</param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
-        /// <param name="slaveTransform">Slave transform data.</param>
-        /// <param name="masterTransform">Master transform data.</param>
         public void SendStayHaptic(bool isLeft, int fingerIndex, Transform slaveTransform, Transform masterTransform)
         {
             SendStayHaptic(isLeft ? PositionType.GloveL : PositionType.GloveR, fingerIndex, slaveTransform, masterTransform);
         }
 
-        /// <summary>
-        /// Sends stay haptic feedback with position data.
-        /// </summary>
-        /// <param name="position">Position type (left or right glove).</param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
         public void SendStayHaptic(PositionType position, int fingerIndex)
         {
             SendStayHaptic(position, fingerIndex, this.transform, this.transform);
         }
 
-        /// <summary>
-        /// Sends stay haptic feedback with position and transform data.
-        /// </summary>
-        /// <param name="position">
-        /// <para>type of device</para>
-        /// <para> 8 = <see cref="PositionType.GloveL"/> || 9 = <see cref="PositionType.GloveR"/> </para>
-        /// </param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
-        /// <param name="slaveTransform">Slave transform data.</param>
-        /// <param name="masterTransform">Master transform data.</param>
         public void SendStayHaptic(PositionType position, int fingerIndex, Transform slaveTransform, Transform masterTransform)
         {
             float motorValue = 0;
@@ -311,32 +192,11 @@ namespace Bhaptics.SDK2.Glove
             PlayHaptic(position, fingerIndex, motorValue);
         }
 
-        /// <summary>
-        /// Sends stay haptic feedback with relative distance data.
-        /// </summary>
-        /// <param name="isLeft">Indicates if the left glove is used.</param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
-        /// <param name="relativeDistance">Relative distance data.</param>
         public void SendStayHaptic(bool isLeft, int fingerIndex, float relativeDistance)
         {
             SendStayHaptic(isLeft ? PositionType.GloveL : PositionType.GloveR, fingerIndex, relativeDistance);
         }
 
-        /// <summary>
-        /// Sends stay haptic feedback with relative distance and position data.
-        /// </summary>
-        /// <param name="position">
-        /// <para>type of device</para>
-        /// <para> 8 = <see cref="PositionType.GloveL"/> || 9 = <see cref="PositionType.GloveR"/> </para>
-        /// </param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
-        /// <param name="relativeDistance">Relative distance data.</param>
         public void SendStayHaptic(PositionType position, int fingerIndex, float relativeDistance)
         {
             float motorValue = 0;
@@ -378,30 +238,11 @@ namespace Bhaptics.SDK2.Glove
 
         #region ExitHaptic
 
-        /// <summary>
-        /// Sends Exit haptic feedback.
-        /// </summary>
-        /// <param name="isLeft">Indicates if the left glove is used.</param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
         public void SendExitHaptic(bool isLeft, int fingerIndex)
         {
             SendExitHaptic(isLeft ? PositionType.GloveL : PositionType.GloveR, fingerIndex);
         }
 
-        /// <summary>
-        /// Sends Exit haptic feedback with position data.
-        /// </summary>
-        /// <param name="position">
-        /// <para>type of device</para>
-        /// <para> 8 = <see cref="PositionType.GloveL"/> || 9 = <see cref="PositionType.GloveR"/> </para>
-        /// </param>
-        /// <param name="fingerIndex">Index of the finger.
-        /// <para>0 = ThumbTip / 1 = IndexTip / 2 = MiddleTip / 3 = RingTip / 4 = LittleTip</para>
-        /// <para>5 = Wrist / 6 = Palm (below thumb) / 7 = Palm (below pinky)</para>
-        /// </param>
         public void SendExitHaptic(PositionType position, int fingerIndex)
         {
             float motorValue = 0f;

@@ -5,24 +5,10 @@ using UnityEngine.SceneManagement;
 
 namespace MorskoyBoy
 {
-    /// <summary>Состояния игрового цикла со схемы в разделе 5 GDD; Ending — альтернативная концовка изменника.</summary>
     public enum GameState { Menu, Intro, Battle, Transfer, Victory, Defeat, Ending }
 
     public enum MenuPage { None, Main, Pause, Settings }
 
-    /// <summary>
-    /// Слой игры (разделы 5 и 9 GDD): меню на мостике → начало боя → бой → пересадка / победа / поражение.
-    /// Здесь же управление кораблём игрока (раздел 3, «Схема управления»).
-    ///
-    /// Режимы: «Финальный босс» — флот из 4 кораблей против увеличенного пришельца; «Вторжение инопланетян» —
-    /// 4 против 4 пришельцев базовой версии; «Битва людей» — 4 против вражеской эскадры из 4 кораблей.
-    /// Корабль игрока выбирается в меню (или случайный), союзники, враги и пришельцы — случайные из каталога
-    /// кораблей. Встают они в точки расстановки (ShipSlot), которые правятся прямо в сцене.
-    /// Столкнувшиеся корабли гибнут оба. Огонь по своим делает игрока изменником: флот охотится за ним,
-    /// противник щадит; концовки — «принят в ряды противника» (флот погиб, противник цел) или
-    /// «военный трибунал» (противник разбит или корабль изменника потоплен).
-    /// Возврат в меню — перезагрузка сцены.
-    /// </summary>
     public class GameManager : MonoBehaviour
     {
         public static GameManager I { get; private set; }
@@ -91,20 +77,19 @@ namespace MorskoyBoy
             }
         }
 
-        // ---------- запуск ----------
+        // Запуск
 
         void Awake()
         {
             I = this;
             GameSettings.Load();
             World.Clear();
-            World.Root = new GameObject("Runtime").transform;   // корабли боя, снаряды, взрывы, звуки
+            World.Root = new GameObject("Runtime").transform;   // Объекты боя
 
             input = GetOrAdd<ShipInput>();
             platform = GetOrAdd<PlatformAdapter>();
             GetOrAdd<HapticsAdapter>();
 
-            // Других камер не нужно: голова игрока — в PlayerRig.
             Camera[] existing = Camera.allCameras;
             for (int i = 0; i < existing.Length; i++)
                 if (existing[i] != rig.cam) existing[i].gameObject.SetActive(false);
@@ -113,12 +98,10 @@ namespace MorskoyBoy
             hum = Sfx.Loop(Sfx.Hum, rig.cam.transform, 0.1f, false);
             if (sea != null && sea.follow == null) sea.follow = rig.transform;
 
-            // Свой экземпляр материала прицела: его цвет меняется каждый кадр.
             reticleMat = reticle.GetComponent<Renderer>().material;
             HideAim();
         }
 
-        /// <summary>Меню: выбранный корабль стоит на спокойной воде, платформа слегка покачивается (раздел 5 GDD).</summary>
         void Start()
         {
             Sea.Calm = 0.3f;
@@ -142,7 +125,7 @@ namespace MorskoyBoy
             return c != null ? c : gameObject.AddComponent<T>();
         }
 
-        // ---------- корабли ----------
+        // Корабли
 
         Ship SpawnShip(ShipCatalog.Entry entry, ShipSlot slot, Team team)
         {
@@ -170,7 +153,6 @@ namespace MorskoyBoy
             if (ship != null) World.EnemyShips.Add(ship);
         }
 
-        /// <summary>Корабль игрока для меню: выбранный в настройках или случайный. При смене выбора — пересоздаётся.</summary>
         void SpawnPlayerShip()
         {
             Ship old = World.PlayerShip;
@@ -190,7 +172,6 @@ namespace MorskoyBoy
             AttachBridge(s);
         }
 
-        /// <summary>Посадить игрока на мостик корабля. Мостик один на весь флот и просто переезжает (раздел 4 GDD).</summary>
         void AttachBridge(Ship s)
         {
             bridge.transform.SetParent(s.bridgeAnchor, false);
@@ -203,7 +184,6 @@ namespace MorskoyBoy
             joystickAiming = false;
         }
 
-        /// <summary>Возврат в меню — перезагрузка сцены: всё снова стоит так, как расставлено в редакторе.</summary>
         void ReloadScene()
         {
             Time.timeScale = 1f;
@@ -212,7 +192,6 @@ namespace MorskoyBoy
 #if UNITY_EDITOR
             if (scene.buildIndex < 0)
             {
-                // Сцены нет в списке сборки — в редакторе её всё равно можно перезагрузить.
                 UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(scene.path, new LoadSceneParameters(LoadSceneMode.Single));
                 return;
             }
@@ -220,7 +199,7 @@ namespace MorskoyBoy
             SceneManager.LoadScene(scene.buildIndex);
         }
 
-        // ---------- меню ----------
+        // Меню
 
         static string Percent(float v) { return v <= 0.001f ? "выкл" : Mathf.RoundToInt(v * 100f) + "%"; }
 
@@ -360,7 +339,6 @@ namespace MorskoyBoy
             }
         }
 
-        /// <summary>«Корабль»: случайный → корабли каталога по порядку → снова случайный. Игрок сразу оказывается на мостике нового.</summary>
         IEnumerator NextPlayerShip()
         {
             if (catalog == null || catalog.earth.Count == 0) yield break;
@@ -406,9 +384,8 @@ namespace MorskoyBoy
 #endif
         }
 
-        // ---------- переходы ----------
+        // Переходы
 
-        /// <summary>«Начать бой»: затемнение, открытое море, союзники рядом, противник по режиму (раздел 5 GDD).</summary>
         IEnumerator StartBattle()
         {
             busy = true;
@@ -416,7 +393,7 @@ namespace MorskoyBoy
             yield return StartCoroutine(fader.Fade(1f, 0.6f));
 
             Sea.Calm = 1f;
-            // Союзники — случайные, по возможности разные и не такие, как у игрока.
+            // Союзники
             var used = new List<ShipCatalog.Entry> { playerEntry };
             for (int i = 0; i < allySlots.Length; i++)
             {
@@ -428,7 +405,7 @@ namespace MorskoyBoy
             }
             ShipsAtStart = World.Fleet.Count;
 
-            // Противник — после флота: пришельцы разворачиваются к его центру.
+            // Противник
             switch (Mode)
             {
                 case GameMode.Boss:
@@ -471,7 +448,6 @@ namespace MorskoyBoy
             AddEnemy(alien);
         }
 
-        /// <summary>Пришельцы поднимаются из воды; эскадры людей сначала сходятся. Потом — огонь.</summary>
         bool IntroFinished()
         {
             if (Mode == GameMode.Humans) return introTimer >= Balance.HumansIntroTime;
@@ -483,7 +459,7 @@ namespace MorskoyBoy
         IEnumerator ReturnToMenu()
         {
             busy = true;
-            platform.HoldNeutral(true);   // платформа уходит в нейтраль за время затемнения
+            platform.HoldNeutral(true);   // Нейтраль платформы
             yield return StartCoroutine(fader.Fade(1f, 0.6f));
             ReloadScene();
         }
@@ -492,17 +468,12 @@ namespace MorskoyBoy
         {
             if (s != World.PlayerShip || transferRunning) return;
             if (State != GameState.Intro && State != GameState.Battle) return;
-            // Изменнику пересаживаться не на что: свои корабли его не примут.
             if (World.PlayerTraitor)
                 StartCoroutine(EndingRoutine("ВОЕННЫЙ ТРИБУНАЛ",
                     "Ваш корабль потоплен. Вас подняли из воды и отдали под военный суд за огонь по своим.", 2.5f));
             else StartCoroutine(TransferRoutine());
         }
 
-        /// <summary>
-        /// Гибель корабля и пересадка (раздел 5 GDD): тревога, взрывы, нарастающий крен, затемнение;
-        /// затем игрок появляется на мостике ближайшего уцелевшего союзника. Нет союзников — поражение.
-        /// </summary>
         IEnumerator TransferRoutine()
         {
             transferRunning = true;
@@ -519,7 +490,7 @@ namespace MorskoyBoy
                 Sfx.Play2D(Sfx.Alarm, 1f);
                 yield return new WaitForSeconds(1.3f);
 
-                platform.HoldNeutral(true);   // платформа возвращается в нейтраль за время затемнения
+                platform.HoldNeutral(true);   // Нейтраль платформы
                 yield return StartCoroutine(fader.Fade(1f, 0.8f));
 
                 Ship next = World.NearestAlive(oldPos);
@@ -531,14 +502,13 @@ namespace MorskoyBoy
                 }
 
                 if (old != null) old.isPlayer = false;
-                AttachBridge(next);   // новый корабль сохраняет свою прочность
+                AttachBridge(next);
                 yield return new WaitForSeconds(0.7f);
 
                 platform.HoldNeutral(false);
                 GameEvents.Raise(MotionEventType.Transfer, Vector3.zero, 1f);
                 yield return StartCoroutine(fader.Fade(0f, 0.8f));
 
-                // Новый корабль могли потопить, пока шло затемнение, — тогда пересаживаемся ещё раз.
                 if (World.PlayerShip != null && World.PlayerShip.IsAlive) break;
             }
 
@@ -547,20 +517,15 @@ namespace MorskoyBoy
             transferRunning = false;
         }
 
-        /// <summary>Поражение: уничтожены все дружеские корабли. Экран поражения, затем меню.</summary>
         IEnumerator DefeatRoutine()
         {
             State = GameState.Defeat;
             World.BattleActive = false;
             fader.ShowMessage("ПОРАЖЕНИЕ\n<size=44>Все корабли флота уничтожены</size>");
             yield return new WaitForSeconds(5f);
-            ReloadScene();   // экран уже тёмный — меню откроется из затемнения
+            ReloadScene();
         }
 
-        /// <summary>
-        /// Альтернативная концовка изменника: затемнение, надпись, затем меню. delay — сколько секунд
-        /// ещё видно поле боя (например, как тонет корабль).
-        /// </summary>
         IEnumerator EndingRoutine(string title, string text, float delay)
         {
             busy = true;
@@ -577,7 +542,6 @@ namespace MorskoyBoy
             ReloadScene();
         }
 
-        /// <summary>Огонь по своим: набрал порог урона по союзникам или потопил союзника — изменник.</summary>
         void CheckTraitor()
         {
             if (World.PlayerTraitor) return;
@@ -587,10 +551,6 @@ namespace MorskoyBoy
             HapticsAdapter.Pulse(GameSettings.LeftHanded, 1f, 0.4f);
         }
 
-        /// <summary>
-        /// Столкновения: корпуса — прямоугольники длины × ширины в плоскости воды; пересеклись — гибнут оба.
-        /// Касается всех надводных кораблей: игрока, союзников и вражеской эскадры.
-        /// </summary>
         void CheckCollisions()
         {
             collisionShips.Clear();
@@ -613,7 +573,6 @@ namespace MorskoyBoy
 
         readonly List<Ship> collisionShips = new List<Ship>();
 
-        /// <summary>Пересечение двух повёрнутых прямоугольников корпусов (теорема о разделяющей оси, 4 оси).</summary>
         static bool HullsOverlap(Ship a, Ship b)
         {
             Vector3 d = b.transform.position - a.transform.position; d.y = 0f;
@@ -637,10 +596,6 @@ namespace MorskoyBoy
             return v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.forward;
         }
 
-        /// <summary>
-        /// Конец боя. Обычный: противник уничтожен — победа, итог на центральном мониторе.
-        /// Изменника: противник разбит — трибунал; флот погиб, а противник цел — игрока принимают к себе.
-        /// </summary>
         void CheckVictory()
         {
             bool enemyDown = World.Enemies.Count > 0 && World.EnemiesAlive == 0;
@@ -664,7 +619,7 @@ namespace MorskoyBoy
             victoryTimer = 0f;
         }
 
-        // ---------- кадр ----------
+        // Кадр
 
         void Update()
         {
@@ -688,7 +643,6 @@ namespace MorskoyBoy
             bridge.SetHelm(rudder);
             if (Page != MenuPage.None)
             {
-                // Кнопка меню на паузе возвращает в бой.
                 bool inPause = Page == MenuPage.Pause || (Page == MenuPage.Settings && settingsReturn == MenuPage.Pause);
                 if (inPause && input.MenuDown && !busy) Resume();
                 else UpdateMenu();
@@ -737,7 +691,6 @@ namespace MorskoyBoy
             }
         }
 
-        /// <summary>Схема управления из раздела 3 GDD.</summary>
         void UpdatePlayerControl(Ship ship, float rudder)
         {
             if (ship == null || !ship.IsAlive) { HideAim(); return; }
@@ -771,7 +724,6 @@ namespace MorskoyBoy
             reticle.gameObject.SetActive(hasRay);
             if (hasRay)
             {
-                // Перекрестие всегда смотрит на игрока и держит один угловой размер.
                 Vector3 eye = rig.cam.transform.position;
                 reticle.position = battery.AimPoint;
                 reticle.rotation = Quaternion.LookRotation(battery.AimPoint - eye);
@@ -793,7 +745,6 @@ namespace MorskoyBoy
                 aimLine.SetPosition(1, ray.origin + ray.direction * 30f);
             }
 
-            // Курок — залп, когда башни навелись; затем перезарядка.
             if (hasRay && input.FireDown) battery.Fire();
         }
 
@@ -833,7 +784,6 @@ namespace MorskoyBoy
         {
             const float maxRange = 3000f;
             RaycastHit hit;
-            // Собственный корабль лежит в слое Ignore Raycast и в маску по умолчанию не попадает.
             if (Physics.Raycast(ray, out hit, 5000f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 return hit.point;
 

@@ -69,7 +69,6 @@ namespace MorskoyBoy.EditorTools
             return instance;
         }
 
-        // SDK2 ставится отдельно. Сохраняем отражаемые методы в сборке, когда SDK импортирован.
         public int callbackOrder => 0;
 
         public string GenerateAdditionalLinkXmlFile(BuildReport report, UnityLinkerBuildPipelineData data)
@@ -83,7 +82,6 @@ namespace MorskoyBoy.EditorTools
                     new XElement("type", new XAttribute("fullname", library.FullName), new XAttribute("preserve", "methods"))));
             }
 
-            // Unity ожидает путь даже в проекте, где SDK ещё не установлен.
             string path = Path.GetFullPath("Temp/MorskoyBoy-Bhaptics-link.xml");
             linker.Save(path);
             return path;

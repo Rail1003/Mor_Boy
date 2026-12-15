@@ -2,14 +2,6 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Мостик (раздел 4 GDD) из примитивов: панорамные окна со стойками и подоконной полкой, ряд мониторов
-    /// на кронштейнах, пульт с кнопками и индикаторами, кресло капитана, шкафы аппаратуры, ночная подсветка.
-    /// Штурвал перед креслом повторяет команду руля.
-    /// Один набор геометрии на все корабли: при пересадке мостик целиком переезжает на новый корабль.
-    ///
-    /// Начало координат — пол под головой капитана, +Z — вперёд, к носу.
-    /// </summary>
     public class Bridge : MonoBehaviour
     {
         public Transform headAnchor;
@@ -47,7 +39,7 @@ namespace MorskoyBoy
 
         void Construct()
         {
-            // Холодная сине-серая сталь, тёмный палубный настил и приглушённая подсветка приборов.
+            // Палитра
             Material hull = Vfx.Lit(new Color(0.15f, 0.17f, 0.2f), 0.35f, 0.2f);
             Material lower = Vfx.Lit(new Color(0.1f, 0.11f, 0.13f), 0.3f, 0.2f);
             Material frame = Vfx.Lit(new Color(0.045f, 0.05f, 0.06f), 0.5f, 0.6f);
@@ -69,7 +61,7 @@ namespace MorskoyBoy
             headAnchor.SetParent(transform, false);
             headAnchor.localPosition = new Vector3(0f, 1.5f, 0f);
 
-            // --- коробка рубки: низкий подоконник, остекление почти до потолка ---
+            // Рубка
             Box("Floor", new Vector3(0f, -0.05f, 0.2f), new Vector3(7f, 0.1f, 6f), deck);
             Box("FloorMat", new Vector3(0f, 0.006f, 0.4f), new Vector3(2.6f, 0.012f, 2.4f), rubber);
             Box("Roof", new Vector3(0f, 3.06f, 0.2f), new Vector3(7.3f, 0.12f, 6.3f), hull);
@@ -77,7 +69,7 @@ namespace MorskoyBoy
             Box("SillFront", new Vector3(0f, 0.25f, 3.2f), new Vector3(7f, 0.5f, 0.15f), lower);
             Box("SillLeft", new Vector3(-3.5f, 0.25f, 0.2f), new Vector3(0.15f, 0.5f, 6f), lower);
             Box("SillRight", new Vector3(3.5f, 0.25f, 0.2f), new Vector3(0.15f, 0.5f, 6f), lower);
-            // Подоконная полка и ночная красная подсветка у пола — глаз не слепит, пол видно.
+            // Подоконник
             Box("LedgeFront", new Vector3(0f, 0.52f, 3.06f), new Vector3(7f, 0.04f, 0.4f), frame);
             Box("LedgeLeft", new Vector3(-3.36f, 0.52f, 0.2f), new Vector3(0.4f, 0.04f, 6f), frame);
             Box("LedgeRight", new Vector3(3.36f, 0.52f, 0.2f), new Vector3(0.4f, 0.04f, 6f), frame);
@@ -85,7 +77,7 @@ namespace MorskoyBoy
             Box("NightLeft", new Vector3(-3.4f, 0.05f, 0.2f), new Vector3(0.02f, 0.02f, 5.8f), night);
             Box("NightRight", new Vector3(3.4f, 0.05f, 0.2f), new Vector3(0.02f, 0.02f, 5.8f), night);
 
-            // --- стойки окон и верхняя балка: неподвижная рамка в периферийном зрении, меньше укачивает ---
+            // Стойки окон
             float[] frontX = { -3.5f, -2.1f, -0.7f, 0.7f, 2.1f, 3.5f };
             for (int i = 0; i < frontX.Length; i++)
                 Box("PostFront", new Vector3(frontX[i], 1.75f, 3.2f), new Vector3(0.12f, 2.5f, 0.12f), frame);
@@ -99,7 +91,7 @@ namespace MorskoyBoy
             Box("HeaderLeft", new Vector3(-3.48f, 2.96f, 0.2f), new Vector3(0.2f, 0.22f, 6f), frame);
             Box("HeaderRight", new Vector3(3.48f, 2.96f, 0.2f), new Vector3(0.2f, 0.22f, 6f), frame);
 
-            // --- потолок: светильники-полосы и кабельный лоток ---
+            // Потолок
             foreach (float x in new[] { -1.7f, 1.7f })
             {
                 Box("LightHousing", new Vector3(x, 2.985f, 0.2f), new Vector3(0.34f, 0.05f, 3.4f), frame);
@@ -107,7 +99,7 @@ namespace MorskoyBoy
             }
             Box("CableTray", new Vector3(0f, 2.95f, -1.6f), new Vector3(5.6f, 0.06f, 0.3f), frame);
 
-            // --- шкафы аппаратуры у задней стенки и боковые пульты под окнами ---
+            // Аппаратура
             for (int i = 0; i < 5; i++)
             {
                 float x = -2.6f + i * 1.3f;
@@ -123,7 +115,7 @@ namespace MorskoyBoy
                 Leds("SideLeds", transform, new Vector3(s * 3.12f, 0.915f, -0.3f), Vector3.forward * 0.12f, 14, Flat, leds, s > 0 ? 5 : 11);
             }
 
-            // --- пульт перед креслом: скошенная панель с кнопками и индикаторами ---
+            // Пульт
             Box("ConsoleDesk", new Vector3(0f, 0.375f, 1.25f), new Vector3(2.6f, 0.75f, 0.7f), console);
             var slope = Box("ConsoleSlope", new Vector3(0f, 0.87f, 1.3f), new Vector3(2.4f, 0.05f, 0.5f), frame);
             slope.transform.localRotation = Quaternion.Euler(-25f, 0f, 0f);
@@ -140,7 +132,7 @@ namespace MorskoyBoy
             Cyl("Knob", panel, new Vector3(-0.25f, 0.04f, -0.08f), new Vector3(0.07f, 0.02f, 0.07f), steel);
             Cyl("Knob", panel, new Vector3(-0.1f, 0.04f, -0.08f), new Vector3(0.07f, 0.02f, 0.07f), steel);
 
-            // --- крылья по бокам кресла ---
+            // Боковые панели
             foreach (float s in new[] { -1f, 1f })
             {
                 Box(s < 0 ? "WingLeft" : "WingRight", new Vector3(s * 0.72f, 0.4f, 0.15f), new Vector3(0.45f, 0.8f, 1.6f), console);
@@ -148,7 +140,7 @@ namespace MorskoyBoy
             }
             Box("Handset", new Vector3(-0.72f, 0.84f, 0.78f), new Vector3(0.09f, 0.06f, 0.24f), frame);
 
-            // --- кресло капитана: совмещается с креслом платформы при калибровке ---
+            // Кресло капитана
             Cyl("ChairBase", transform, new Vector3(0f, 0.02f, 0f), new Vector3(0.6f, 0.02f, 0.6f), steel);
             Cyl("ChairPedestal", transform, new Vector3(0f, 0.3f, 0f), new Vector3(0.18f, 0.3f, 0.18f), frame);
             Box("ChairSeat", new Vector3(0f, 0.66f, 0f), new Vector3(0.55f, 0.12f, 0.55f), leather);
@@ -162,7 +154,7 @@ namespace MorskoyBoy
 
             BuildHelm(frame, rubber, steel, accent);
 
-            // --- свет: холодный общий и тёплый от приборов ---
+            // Освещение
             var lightGo = new GameObject("BridgeLight");
             lightGo.transform.SetParent(transform, false);
             lightGo.transform.localPosition = new Vector3(0f, 2.7f, 0.6f);
@@ -180,7 +172,7 @@ namespace MorskoyBoy
             g.intensity = 0.35f;
             g.range = 2.5f;
 
-            // --- экраны: РЛС слева, центральный, датчик корабля справа; оверлей платформы на пульте ---
+            // Экраны
             Color screen = new Color(0.01f, 0.03f, 0.04f, 0.97f);
             RectTransform center = Monitor("MonitorCenter", new Vector3(0f, 2.5f, 3.0f), Quaternion.Euler(-18f, 0f, 0f), 1.25f, 0.62f, frame, screen);
             RectTransform radar = Monitor("MonitorRadar", new Vector3(-1.45f, 2.5f, 2.95f), Quaternion.Euler(-18f, -20f, 0f), 1.25f, 0.62f, frame, screen);
@@ -226,7 +218,6 @@ namespace MorskoyBoy
             if (helm != null) helm.localRotation = Quaternion.Euler(0f, 0f, -135f * Mathf.Clamp(rudder, -1f, 1f));
         }
 
-        /// <summary>Ряд индикаторов; часть мигает вразнобой, как на настоящей аппаратуре.</summary>
         static readonly Vector3 Upright = new Vector3(0.025f, 0.025f, 0.012f), Flat = new Vector3(0.025f, 0.012f, 0.025f);
 
         static void Leds(string name, Transform parent, Vector3 start, Vector3 step, int count, Vector3 size, Material[] mats, int seed)

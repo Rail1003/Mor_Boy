@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace ThrustmasterT16000M
 {
-    // Windows Game Controllers (joy.cpl) sees the controller even if Unity's HID layout is incomplete.
+    // WinMM
     internal sealed class T16000MWinMM
     {
         const uint ReturnAll = 0xff;

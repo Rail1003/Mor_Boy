@@ -9,9 +9,9 @@ namespace MorskoyBoy
 {
     public struct Telemetry
     {
-        public float surge;      // Продольное ускорение, нормализованное для вибрации контроллеров.
+        public float surge;      // Продольное ускорение
         public float speed01;
-        public float wavePitch, waveRoll, heel, list; // градусы, крен вправо положительный
+        public float wavePitch, waveRoll, heel, list; // °, вправо +
         public float sinkPitch, sinkRoll;             // нормализованы
         public float yawRate;                         // град/с
         public float surgeAccel, swayAccel, heaveAccel; // м/с²
@@ -41,7 +41,7 @@ namespace MorskoyBoy
                 t.yawRate = m.yawRate;
                 t.surgeAccel = m.surgeAccel;
 
-                // Боковое ускорение от изменения направления скорости, в том числе на заднем ходу.
+                // Боковое ускорение
                 t.swayAccel = m.speed * m.yawRate * Mathf.Deg2Rad;
                 Vector3 forward = Quaternion.Euler(0f, m.heading, 0f) * Vector3.forward;
                 Vector3 right = new Vector3(forward.z, 0f, -forward.x);
@@ -52,13 +52,11 @@ namespace MorskoyBoy
         }
     }
 
-    /// <summary>Каналы X-DOF в единицах плагина. Крен здесь уже в знаке Unity по Z.</summary>
     public struct PlatformFrame
     {
         public float pitch, roll, yaw, surge, sway, heave;
     }
 
-    /// <summary>Микширует телеметрию игрока и импульсы в шесть ограниченных каналов X-DOF.</summary>
     [DisallowMultipleComponent]
     public sealed class PlatformAdapter : MonoBehaviour
     {
@@ -179,14 +177,12 @@ namespace MorskoyBoy
             CloseOutput();
         }
 
-        /// <summary>Плавная нейтраль всех каналов при паузе, пересадке и выходе в меню.</summary>
         public void HoldNeutral(bool hold)
         {
             holdNeutral = hold;
             if (hold) ClearTransientMotion();
         }
 
-        /// <summary>Оператор удерживает нейтраль независимо от паузы и переходов игры.</summary>
         public void SetSeatCenter(bool hold)
         {
             SeatCenterHeld = hold;
@@ -286,7 +282,6 @@ namespace MorskoyBoy
             }
             Telemetry t = TelemetryBus.Current;
 
-            // Часть разгона ощущается как ограниченный тангаж и на стендах, у которых нет хода по Surge.
             float pitch = t.wavePitch * waveGain + t.sinkPitch * sinkGain - t.surgeAccel * accelerationPitchGain;
             float rollRight = t.waveRoll * waveGain + t.heel + t.list + t.sinkRoll * sinkGain;
             float heave = t.heaveAccel * waveGain;
@@ -313,7 +308,6 @@ namespace MorskoyBoy
             neutral = Mathf.MoveTowards(neutral, NeutralRequested || dt <= 0f ? 1f : 0f, unscaledDt / 0.7f);
             float scale = NeutralRequested || dt <= 0f
                 ? 0f : Mathf.Clamp(GameSettings.PlatformStrength, 0f, 1.25f) * (1f - neutral);
-            // Пример плагина использует Euler.z (положительный Z наклоняет влево).
             SetCommand(pitch * scale, -rollRight * scale, t.yawRate * scale, t.surgeAccel * scale,
                 t.swayAccel * scale, heave * scale, unscaledDt);
         }

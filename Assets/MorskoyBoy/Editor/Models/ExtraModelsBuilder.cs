@@ -6,14 +6,6 @@ using UnityEngine;
 
 namespace MorskoyBoy.EditorTools
 {
-    /// <summary>
-    /// Настройка остальных моделей:
-    ///  • Poseidon → префаб инопланетного корабля (Resources/Ships/Poseidon): нос к +Z, длина 220 м,
-    ///    огни на материале Alien_Glow (AlienShip перекрашивает его по фазам), корпус — тёмный металл;
-    ///  • Simple Warships → материалы переведены на URP (иначе розовые).
-    /// Корабли флота (Admiral Gorshkov, Simple Warships и скачанные модели) собирает FleetBuilder.
-    /// Меню: «Морской бой → Настроить остальные модели».
-    /// </summary>
     public static class ExtraModelsBuilder
     {
         const string PoseidonFbx = "Assets/MorskoyBoy/Models/Poseidon/Poseidon.fbx";
@@ -54,7 +46,6 @@ namespace MorskoyBoy.EditorTools
             EditorUtility.SetDirty(hull);
             EditorUtility.SetDirty(glow);
 
-            // Все материалы FBX подменяются на два своих.
             var importer = (ModelImporter)AssetImporter.GetAtPath(PoseidonFbx);
             importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
             foreach (var m in AssetDatabase.LoadAllAssetsAtPath(PoseidonFbx))
@@ -77,7 +68,6 @@ namespace MorskoyBoy.EditorTools
                 var model = (GameObject)PrefabUtility.InstantiatePrefab(fbx, scene);
                 model.name = "Model";
                 model.transform.SetParent(root.transform, false);
-                // Нос модели смотрит в +X — разворачиваем к +Z.
                 model.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
                 Bounds b = WorldBounds(model);
                 float scale = PoseidonLength / b.size.z;

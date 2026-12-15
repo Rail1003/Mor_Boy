@@ -4,10 +4,8 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>Сторона: флот игрока или противник (пришельцы либо вражеская эскадра).</summary>
     public enum Team { Fleet, Enemy }
 
-    /// <summary>Режимы боя из меню на мостике.</summary>
     public enum GameMode { Boss, Invasion, Humans }
 
     public static class GameModes
@@ -25,7 +23,6 @@ namespace MorskoyBoy
         }
     }
 
-    /// <summary>Всё, во что можно попасть: корабли флота, вражеские корабли и пришельцы.</summary>
     public interface IDamageable
     {
         Team Team { get; }
@@ -34,37 +31,29 @@ namespace MorskoyBoy
         float Hp01 { get; }
         float MaxHp { get; }
         string DisplayName { get; }
-        /// <param name="amount">Урон.</param>
-        /// <param name="worldPoint">Точка попадания.</param>
-        /// <param name="fromDirection">Направление полёта снаряда (мировое).</param>
-        /// <param name="silent">true — без вспышки, звука и события платформы (луч наносит урон каждый кадр).</param>
         void ApplyDamage(float amount, Vector3 worldPoint, Vector3 fromDirection, bool silent);
     }
 
-    /// <summary>Именованные события из раздела 3 GDD («Таблица событий и отклика»).</summary>
     public enum MotionEventType
     {
         Salvo,        // залп главного калибра
         NearMiss,     // близкий промах врага
-        Hit,          // попадание в корабль игрока
+        Hit,          // Урон игроку
         HeavyDamage,  // тяжёлое повреждение
         ShipLost,     // гибель корабля игрока
         Transfer,     // пересадка на союзника
-        Explosion,    // взрыв союзника или врага рядом
-        BeamContact,  // луч держится на корабле игрока
-        Shockwave     // ударная волна дошла до корабля игрока
+        Explosion,    // Ближний взрыв
+        BeamContact,  // Луч
+        Shockwave     // Ударная волна
     }
 
     public struct MotionEvent
     {
         public MotionEventType type;
-        /// <summary>Откуда пришло воздействие (или куда стреляли) в осях корабля игрока: x — вправо, z — к носу.</summary>
         public Vector3 localDir;
-        /// <summary>Сила 0..1.</summary>
         public float strength;
     }
 
-    /// <summary>Генератор событий (раздел 9 GDD): на него подписаны адаптер платформы и адаптер контроллеров.</summary>
     public static class GameEvents
     {
         public static event Action<MotionEvent> Motion;
@@ -88,7 +77,6 @@ namespace MorskoyBoy
         static void ResetStatics() { Motion = null; }
     }
 
-    /// <summary>Настройки из меню (раздел 5 GDD): сила платформы, громкость, ведущая рука, режим и корабль игрока.</summary>
     public static class GameSettings
     {
         static readonly float[] StrengthSteps = { 0f, 0.5f, 0.75f, 1f, 1.25f };
@@ -98,7 +86,6 @@ namespace MorskoyBoy
         public static float Volume = 0.75f;
         public static bool LeftHanded;
         public static GameMode Mode = GameMode.Boss;
-        /// <summary>Префаб корабля игрока по имени; пусто — случайный.</summary>
         public static string PlayerShip = "";
 
         public static void Load()
@@ -143,52 +130,41 @@ namespace MorskoyBoy
         public static void ToggleHand() { LeftHanded = !LeftHanded; Save(); }
     }
 
-    /// <summary>Баланс. Три числа сложности из раздела 7 GDD — AlienHp, AttackIntervalScale, PlayerFocus.</summary>
     public static class Balance
     {
-        public static int AllyCount = 3;              // раздел 6: три союзника + корабль игрока (столько ставит «Собрать сцену»; в игре — сколько их в сцене)
+        public static int AllyCount = 3;
         public static float ShipHp = 1000f;
 
-        // Урон снаряда — для корабля с 9 стволами (3 башни × 3). У кого стволов больше, снаряд слабее,
-        // у кого меньше — сильнее: залп каждого корабля весит примерно одинаково (MainBattery.FirepowerScale).
         public static float PlayerReload = 5f;
         public static float PlayerShellDamage = 30f;
         public static float AllyReload = 8f;
-        public static float AllyShellDamage = 12f;     // союзники стреляют слабее игрока: исход боя зависит от него
-        public static float AllyInaccuracy = 70f;     // м, разброс точки прицеливания союзников
+        public static float AllyShellDamage = 12f;
+        public static float AllyInaccuracy = 70f;     // Разброс, м
 
-        // Ракеты (у кого есть пусковые установки — «Котор»): уходят вместе с каждым N-м залпом.
         public static int MissileEvery = 3;
-        public static float MissileDamage = 160f;     // за ракету; у союзников и врагов — MissileAllyScale от этого
+        public static float MissileDamage = 160f;     // За ракету
         public static float MissileAllyScale = 0.6f;
 
-        public static float AlienHp = 2500f;          // прочность пришельца базовой версии (во «Вторжении» их четыре)
-        public static float AttackIntervalScale = 1f; // частота атак (меньше — чаще)
+        public static float AlienHp = 2500f;          // Базовая прочность
+        public static float AttackIntervalScale = 1f; // Интервал атак
         public static float PlayerFocus = 0.45f;      // доля атак по игроку
-        public static float InvasionAttackScale = 1.8f; // во «Вторжении» каждый пришелец атакует реже — их четверо
+        public static float InvasionAttackScale = 1.8f;
         public static float InvasionDamageScale = 0.7f;
 
-        // Финальный босс: тот же пришелец, но крупнее, прочнее и злее (числа игрой не проверены).
         public static float BossHp = 16000f;
-        public static float BossScale = 2.2f;         // во сколько раз больше базового
-        public static float BossDamageScale = 1.2f;   // было 1,6 — босс топил весь флот слишком легко
+        public static float BossScale = 2.2f;         // Множитель
+        public static float BossDamageScale = 1.2f;
 
-        // Битва людей: вражеские корабли стреляют сильнее союзников, но слабее игрока.
         public static float EnemyReload = 7f;
         public static float EnemyShellDamage = 14f;
         public static float EnemyInaccuracy = 60f;
-        public static float HumansIntroTime = 6f;     // с, эскадры сходятся, прежде чем открыть огонь
+        public static float HumansIntroTime = 6f;     // Сближение, с
 
-        // Огонь по своим: столько урона по союзникам (или один потопленный) — и игрок объявлен изменником.
         public static float TraitorDamage = 250f;
 
         public static float ArenaRadius = 1800f;      // мягкая граница арены
     }
 
-    /// <summary>
-    /// Общее состояние мира: флот игрока, противник (пришельцы и вражеские корабли) и Root —
-    /// куда складываются корабли боя, снаряды, взрывы и звуки.
-    /// </summary>
     public static class World
     {
         public static Transform Root;
@@ -201,22 +177,15 @@ namespace MorskoyBoy
         public static bool BattleActive;       // враг и союзники стреляют
         public static bool FleetInvulnerable;  // после победы
 
-        // Огонь по своим: игрок может бить союзников. Набрал Balance.TraitorDamage урона или потопил
-        // союзника — изменник: флот охотится за ним, а противник его больше не трогает.
         public static float FriendlyDamage;
         public static int FriendlyKills;
         public static bool PlayerTraitor;
 
-        /// <summary>Противник щадит изменника: его корабль не цель для пришельцев и вражеской эскадры.</summary>
         public static bool SparedByEnemy(IDamageable t)
         {
             return PlayerTraitor && PlayerShip != null && ReferenceEquals(t, PlayerShip);
         }
 
-        /// <summary>
-        /// Может ли выстрел стороны team поразить цель. Чужих — всегда; своих — только снаряды игрока
-        /// (огонь по своим); изменника бьёт флот, но не противник.
-        /// </summary>
         public static bool CanHit(Team team, bool fromPlayer, IDamageable target)
         {
             bool targetIsPlayer = PlayerShip != null && ReferenceEquals(target, PlayerShip);
@@ -225,7 +194,6 @@ namespace MorskoyBoy
             return fromPlayer && !targetIsPlayer;
         }
 
-        /// <summary>Учёт попаданий игрока по своим — после того, как урон нанесён.</summary>
         public static void ReportHit(bool fromPlayer, IDamageable target, float amount)
         {
             if (!fromPlayer || target.Team != Team.Fleet || ReferenceEquals(target, PlayerShip)) return;
@@ -233,7 +201,6 @@ namespace MorskoyBoy
             if (!target.IsAlive) FriendlyKills++;
         }
 
-        /// <summary>Уцелевшие корабли флота, кроме корабля игрока.</summary>
         public static int AlliesAlive
         {
             get
@@ -256,7 +223,6 @@ namespace MorskoyBoy
             }
         }
 
-        /// <summary>Общая прочность противника 0..1 — полоска на центральном мониторе.</summary>
         public static float EnemyHp01()
         {
             float hp = 0f, max = 0f;
@@ -337,7 +303,6 @@ namespace MorskoyBoy
             return null;
         }
 
-        /// <summary>Забыть прежний мир — при запуске и при перезагрузке сцены.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void Clear()
         {

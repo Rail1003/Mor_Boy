@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Надводный корабль: прочность, попадания, пожары, гибель. Корабли флота — «жизни» игрока (раздел 1 GDD):
-    /// у каждого своя прочность, и к моменту пересадки она сохраняется (раздел 5).
-    /// Тот же класс — вражеские корабли в «Битве людей» (team = Enemy).
-    /// </summary>
     public class Ship : MonoBehaviour, IDamageable
     {
         public string displayName = "Линкор";
@@ -43,7 +38,6 @@ namespace MorskoyBoy
         float deathTime;
         int fires;
 
-        /// <summary>Вызывается строителем, пока корабль стоит в начале координат без поворота.</summary>
         public void Setup(string shipName, ShipMotor m, MainBattery b, ShipAI a, Transform anchor, Transform aim, GameObject shell)
         {
             displayName = shipName;
@@ -56,13 +50,11 @@ namespace MorskoyBoy
                 Bounds bounds = rs[0].bounds;
                 foreach (var r in rs) bounds.Encapsulate(r.bounds);
                 hullLength = bounds.size.z;
-                // По габариту ширина завышена стволами бортовых башен — у кораблей она не больше 16% длины.
                 hullBeam = Mathf.Min(bounds.size.x, hullLength * 0.16f);
             }
             Init();
         }
 
-        // При создании во время игры Awake срабатывает раньше Setup — тогда всё решает Setup.
         void Awake() { Init(); }
 
         void Init()
@@ -73,7 +65,6 @@ namespace MorskoyBoy
             if (battery != null) SetPlayer(isPlayer);
         }
 
-        /// <summary>Передать корабль игроку или вернуть ИИ.</summary>
         public void SetPlayer(bool player)
         {
             isPlayer = player;
@@ -98,7 +89,7 @@ namespace MorskoyBoy
             battery.damagePerShell = shell * battery.FirepowerScale;
             battery.missileEvery = Balance.MissileEvery;
             battery.missileDamage = Balance.MissileDamage * (player ? 1f : Balance.MissileAllyScale);
-            // Слой 2 (Ignore Raycast): луч прицела из рубки не упирается в собственный корабль.
+            // Ignore Raycast
             Vfx.SetLayerRecursive(transform, player ? 2 : 0);
         }
 
@@ -117,7 +108,6 @@ namespace MorskoyBoy
                 Sfx.PlayAt(Sfx.Hit, worldPoint, 1f);
                 if (isPlayer)
                 {
-                    // Событие «Попадание в корабль игрока»: откуда пришёл удар, в осях корабля.
                     Vector3 from = transform.InverseTransformDirection(-fromDirection);
                     GameEvents.Raise(MotionEventType.Hit, from, amount / 60f);
                 }
@@ -138,7 +128,6 @@ namespace MorskoyBoy
             if (hp <= 0f) Die();
         }
 
-        /// <summary>Столкновение с другим кораблём: гибнут оба, сразу (решает GameManager).</summary>
         public void Collide(Vector3 point)
         {
             if (!IsAlive) return;
@@ -181,7 +170,6 @@ namespace MorskoyBoy
         IEnumerator SinkAndRemove()
         {
             yield return new WaitForSeconds(16f);
-            // Мостик игрока мог ещё не переехать на другой корабль — ждём.
             while (GetComponentInChildren<Bridge>() != null) yield return null;
             Destroy(gameObject);
         }
@@ -191,7 +179,7 @@ namespace MorskoyBoy
             float dt = Time.deltaTime;
             if (IsAlive)
             {
-                // Пожары: чем меньше прочность, тем их больше; горят до гибели корабля.
+                // Пожары
                 int want = Hp01 < 0.15f ? 3 : (Hp01 < 0.35f ? 2 : (Hp01 < 0.6f ? 1 : 0));
                 while (fires < want)
                 {
@@ -203,7 +191,7 @@ namespace MorskoyBoy
             }
             else if (Time.time - deathTime < 4f)
             {
-                // Вторичные взрывы на тонущем корабле.
+                // Вторичные взрывы
                 smokeTimer -= dt;
                 if (smokeTimer <= 0f)
                 {

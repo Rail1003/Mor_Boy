@@ -3,26 +3,17 @@ using UnityEngine;
 
 namespace ThrustmasterT16000M
 {
-    /// <summary>
-    /// Кнопки джойстика Thrustmaster T.16000M FCS. Значение enum ЕСТЬ номер
-    /// кнопки — тот же, что показывает Windows в «Игровых устройствах»
-    /// (joy.cpl) и что подписан в руководстве пользователя.
-    ///
-    /// Всего 16 кнопок: 4 на рукоятке и по 6 на двух площадках основания.
-    /// На площадках номера идут не построчно, а по кругу — точное положение
-    /// каждой кнопки проверяйте тестером <see cref="T16000MInputTester"/>.
-    /// </summary>
     public enum T16000MButton
     {
         None = 0,
 
         // Рукоятка.
-        Trigger = 1,        // курок под указательным пальцем
-        Thumb = 2,          // кнопка под большим пальцем, ниже хатки
-        HeadLeft = 3,       // левая кнопка на верхушке рукоятки
-        HeadRight = 4,      // правая кнопка на верхушке рукоятки
+        Trigger = 1,        // Курок
+        Thumb = 2,          // Под большим пальцем
+        HeadLeft = 3,       // Сверху слева
+        HeadRight = 4,      // Сверху справа
 
-        // Левая площадка основания.
+        // Левая площадка
         LeftBase5 = 5,
         LeftBase6 = 6,
         LeftBase7 = 7,
@@ -30,7 +21,7 @@ namespace ThrustmasterT16000M
         LeftBase9 = 9,
         LeftBase10 = 10,
 
-        // Правая площадка основания.
+        // Правая площадка
         RightBase11 = 11,
         RightBase12 = 12,
         RightBase13 = 13,
@@ -39,7 +30,6 @@ namespace ThrustmasterT16000M
         RightBase16 = 16,
     }
 
-    /// <summary>Положение 8-позиционной хатки (POV).</summary>
     public enum HatDirection
     {
         None = 0,
@@ -53,113 +43,68 @@ namespace ThrustmasterT16000M
         UpLeft,
     }
 
-    /// <summary>
-    /// Состояние джойстика Thrustmaster T.16000M FCS: 16 кнопок, хатка и
-    /// четыре оси (наклон по X и Y, поворот рукоятки, ползунок тяги).
-    ///
-    /// Данные заполняет <see cref="T16000MManager"/> раз в кадр, раньше всех
-    /// остальных скриптов (DefaultExecutionOrder = -1000), поэтому читать
-    /// отсюда можно из обычного Update.
-    ///
-    /// Пример:
-    /// <code>
-    /// float steer = T16000MInput.StickX;                       // -1..1
-    /// if (T16000MInput.GetButtonDown(T16000MButton.Trigger)) Fire();
-    /// if (T16000MInput.Hat == HatDirection.Up) LookUp();
-    /// </code>
-    /// </summary>
     public static class T16000MInput
     {
-        /// <summary>USB Vendor ID Thrustmaster.</summary>
         public const int VendorId = 0x044F;
 
-        /// <summary>USB Product ID джойстика T.16000M.</summary>
         public const int ProductId = 0xB10A;
 
-        /// <summary>Кнопок на джойстике. Номера 1..16.</summary>
         public const int ButtonCount = 16;
 
         private static readonly bool[] _level = new bool[ButtonCount + 1];
         private static readonly bool[] _down = new bool[ButtonCount + 1];
         private static readonly bool[] _up = new bool[ButtonCount + 1];
 
-        // ---------- настройки ----------
+        // Настройки
 
-        /// <summary>Мёртвая зона наклона рукоятки (X и Y), 0..1.</summary>
         public static float StickDeadzone = 0.05f;
 
-        /// <summary>
-        /// Мёртвая зона поворота рукоятки, 0..1. У поворота нет возвратной
-        /// пружины такой же жёсткости, как у наклона, поэтому зона больше.
-        /// </summary>
         public static float TwistDeadzone = 0.10f;
 
-        /// <summary>Инвертировать ось Y (по умолчанию «от себя» = +1).</summary>
         public static bool InvertStickY = false;
 
-        /// <summary>Инвертировать ползунок тяги (по умолчанию «от себя» = 1).</summary>
         public static bool InvertThrottle = false;
 
-        /// <summary>
-        /// Принимать любой HID-джойстик, если T.16000M не найден. Удобно для
-        /// отладки на другом джойстике; номера кнопок у него будут свои.
-        /// </summary>
         public static bool AcceptAnyJoystick = false;
 
-        // ---------- состояние ----------
+        // Состояние
 
-        /// <summary>Джойстик подключён и данные в этом кадре валидны.</summary>
         public static bool IsConnected { get; private set; }
 
-        /// <summary>Имя устройства, как его видит Windows, или пустая строка.</summary>
         public static string DeviceName { get; private set; } = string.Empty;
 
-        /// <summary>Наклон рукоятки влево/вправо, -1..1. Вправо — плюс.</summary>
         public static float StickX { get; private set; }
 
-        /// <summary>Наклон рукоятки от себя/на себя, -1..1. От себя — плюс.</summary>
         public static float StickY { get; private set; }
 
-        /// <summary>Поворот рукоятки вокруг оси (руль направления), -1..1. Вправо — плюс.</summary>
         public static float Twist { get; private set; }
 
-        /// <summary>Ползунок тяги на основании, 0..1. От себя — 1.</summary>
         public static float Throttle { get; private set; }
 
-        /// <summary>Положение хатки.</summary>
         public static HatDirection Hat { get; private set; }
 
-        /// <summary>Хатка как вектор: x = -1/0/1 (влево/вправо), y = -1/0/1 (вниз/вверх).</summary>
         public static Vector2 HatVector { get; private set; }
 
-        /// <summary>Джойстик подключили.</summary>
         public static event Action OnConnected;
 
-        /// <summary>Джойстик отключили.</summary>
         public static event Action OnDisconnected;
 
-        /// <summary>Нажатие любой кнопки в этом кадре; аргумент — номер кнопки.</summary>
         public static event Action<int> OnButtonDown;
 
-        /// <summary>Отпускание любой кнопки в этом кадре; аргумент — номер кнопки.</summary>
         public static event Action<int> OnButtonUp;
 
-        // ---------- чтение кнопок ----------
+        // Чтение кнопок
 
-        /// <summary>Кнопка удерживается прямо сейчас.</summary>
         public static bool GetButton(int number) => IsValid(number) && _level[number];
 
-        /// <summary>Кнопку нажали в этом кадре (фронт).</summary>
         public static bool GetButtonDown(int number) => IsValid(number) && _down[number];
 
-        /// <summary>Кнопку отпустили в этом кадре (спад).</summary>
         public static bool GetButtonUp(int number) => IsValid(number) && _up[number];
 
         public static bool GetButton(T16000MButton button) => GetButton((int)button);
         public static bool GetButtonDown(T16000MButton button) => GetButtonDown((int)button);
         public static bool GetButtonUp(T16000MButton button) => GetButtonUp((int)button);
 
-        /// <summary>Номер любой кнопки, нажатой в этом кадре, иначе 0.</summary>
         public static int GetAnyButtonDown()
         {
             for (int i = 1; i <= ButtonCount; i++)
@@ -173,7 +118,7 @@ namespace ThrustmasterT16000M
 
         private static bool IsValid(int number) => number >= 1 && number <= ButtonCount;
 
-        // ---------- заполнение (вызывает T16000MManager) ----------
+        // Обновление
 
         internal static void SetButton(int number, bool level, bool pressedThisFrame, bool releasedThisFrame)
         {
@@ -231,13 +176,10 @@ namespace ThrustmasterT16000M
             }
         }
 
-        /// <summary>Гасит все состояния — при отключении джойстика.</summary>
         private static void Reset()
         {
             for (int i = 1; i <= ButtonCount; i++)
             {
-                // Отпускание отправляем честно, иначе подписчики останутся
-                // думать, что кнопка всё ещё зажата.
                 _up[i] = _level[i];
                 _down[i] = false;
 

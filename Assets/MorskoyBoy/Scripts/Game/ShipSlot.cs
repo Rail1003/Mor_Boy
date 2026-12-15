@@ -4,11 +4,6 @@ namespace MorskoyBoy
 {
     public enum SlotKind { Player, Ally, Boss, Alien, Enemy }
 
-    /// <summary>
-    /// Точка расстановки в начале боя: здесь появится корабль, носом по оси Z точки.
-    /// В редакторе рисуется силуэтом (зелёный — флот, красный — вражеская эскадра,
-    /// фиолетовый — пришельцы); точки можно двигать и поворачивать прямо в сцене.
-    /// </summary>
     public class ShipSlot : MonoBehaviour
     {
         public SlotKind kind = SlotKind.Ally;
@@ -28,7 +23,6 @@ namespace MorskoyBoy
             Gizmos.color = c;
             Gizmos.matrix = Matrix4x4.TRS(transform.position, Quaternion.Euler(0f, transform.eulerAngles.y, 0f), Vector3.one);
             Gizmos.DrawWireCube(center, size);
-            // Стрелка — куда смотрит нос.
             Vector3 tip = center + Vector3.forward * (size.z * 0.5f + 40f);
             Gizmos.DrawLine(center, tip);
             Gizmos.DrawLine(tip, tip + new Vector3(-15f, 0f, -25f));

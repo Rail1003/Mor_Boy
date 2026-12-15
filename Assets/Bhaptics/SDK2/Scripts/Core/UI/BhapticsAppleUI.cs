@@ -4,12 +4,6 @@ using UnityEngine.UI;
 
 namespace Bhaptics.SDK2
 {
-    /// <summary>
-    /// Apple-only (iOS/visionOS) connection UI. There is no bHaptics Player app on Apple platforms,
-    /// so unlike <see cref="BhapticsUI"/> this panel drives BLE scan / pair directly through
-    /// <see cref="BhapticsAppleDevices"/>: a Scan button (auto-stops after <see cref="scanDuration"/>
-    /// seconds) plus a Connect / Disconnect button per discovered device.
-    /// </summary>
     public class BhapticsAppleUI : MonoBehaviour
     {
         [SerializeField] private float intervalRefreshTime = 1f;

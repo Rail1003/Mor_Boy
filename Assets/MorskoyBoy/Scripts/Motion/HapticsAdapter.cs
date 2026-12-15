@@ -3,10 +3,6 @@ using UnityEngine.XR;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Адаптер контроллеров (разделы 3 и 9 GDD): переводит события и телеметрию в вибрацию
-    /// левого и правого контроллера по третьей колонке «Таблицы событий и отклика».
-    /// </summary>
     public class HapticsAdapter : MonoBehaviour
     {
         float humTimer, alarmTimer, fadeLeft, fadeTimer, beamLeft, beamTimer;
@@ -31,11 +27,11 @@ namespace MorskoyBoy
             bool fireHandRight = !GameSettings.LeftHanded;
             switch (e.type)
             {
-                case MotionEventType.Salvo: Pulse(fireHandRight, 0.9f, 0.15f); break;        // сильный короткий импульс в руке залпа
+                case MotionEventType.Salvo: Pulse(fireHandRight, 0.9f, 0.15f); break;        // Короткий импульс
                 case MotionEventType.NearMiss: Both(0.1f + 0.2f * e.strength, 0.1f); break;  // слабый импульс в обоих
                 case MotionEventType.Hit: Both(1f, 0.3f); break;                             // сильный импульс в обоих
                 case MotionEventType.HeavyDamage: Both(0.5f, 0.2f); alarmTimer = 1.5f; break;
-                case MotionEventType.ShipLost: fadeLeft = 2.5f; break;                       // длинная затухающая вибрация
+                case MotionEventType.ShipLost: fadeLeft = 2.5f; break;                       // Затухание
                 case MotionEventType.Transfer: Both(0.3f, 0.25f); break;                     // один мягкий импульс
                 case MotionEventType.Explosion: Both(0.6f, 0.25f); break;                    // средний импульс в обоих
                 case MotionEventType.Shockwave: Both(0.8f, 0.3f); break;
@@ -46,10 +42,10 @@ namespace MorskoyBoy
         void Update()
         {
             float dt = Time.deltaTime;
-            if (dt <= 0f) return;   // на паузе контроллеры молчат
+            if (dt <= 0f) return;
             Telemetry t = TelemetryBus.Current;
 
-            // Слабый гул в руке хода, растёт со скоростью; короткое усиление при торможении.
+            // Фоновый гул
             humTimer -= dt;
             if (humTimer <= 0f)
             {
@@ -59,7 +55,7 @@ namespace MorskoyBoy
                 if (amp > 0f) Pulse(GameSettings.LeftHanded, amp, 0.12f);
             }
 
-            // Редкие пульсы тревоги при тяжёлом повреждении.
+            // Тревога
             Ship player = World.PlayerShip;
             if (player != null && player.IsAlive && player.heavyDamage)
             {
@@ -67,7 +63,7 @@ namespace MorskoyBoy
                 if (alarmTimer <= 0f) { alarmTimer = 1.5f; Both(0.3f, 0.08f); }
             }
 
-            // Гибель корабля: длинная затухающая вибрация.
+            // Гибель
             if (fadeLeft > 0f)
             {
                 fadeLeft -= dt;

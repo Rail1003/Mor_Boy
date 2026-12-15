@@ -9,11 +9,6 @@ using UnityEngine.XR.OpenXR;
 
 namespace MorskoyBoy.EditorTools
 {
-    /// <summary>
-    /// Включает OpenXR для ПК (Quest Link / Air Link) и для Android (Quest 3 без компьютера)
-    /// и профили контроллеров Touch / Touch Plus, под которые написаны привязки в ShipInput.
-    /// Срабатывает один раз сам после установки пакета; повторно — из меню «Морской бой → Настроить OpenXR».
-    /// </summary>
     public static class OpenXRSetup
     {
         const string LoaderType = "UnityEngine.XR.OpenXR.OpenXRLoader";

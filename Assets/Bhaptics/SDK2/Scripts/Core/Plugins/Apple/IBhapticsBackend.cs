@@ -1,10 +1,5 @@
 namespace Bhaptics.SDK2
 {
-    /// <summary>
-    /// Backend seam for haptic playback so the public <see cref="BhapticsLibrary"/> facade can stay
-    /// a single API across platforms. <see cref="AppleBleBackend"/> implements the iOS/visionOS path
-    /// against the native Swift BhapticsPlugin (CoreBluetooth).
-    /// </summary>
     internal interface IBhapticsBackend
     {
         bool Initialize(string appId, string apiKey, string json);

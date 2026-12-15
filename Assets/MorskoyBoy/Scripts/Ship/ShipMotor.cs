@@ -2,20 +2,12 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Симуляция корабля (раздел 3 GDD, «Движение корабля»): аркадная, без гидродинамики.
-    /// Скорость набирается и гасится медленно, поворот идёт с запаздыванием, в повороте корабль
-    /// кренится наружу. Один и тот же класс водит корабль игрока и союзников.
-    ///
-    /// Знаки: тангаж «+» — нос вниз, крен «+» — правый борт вниз.
-    /// </summary>
     public class ShipMotor : MonoBehaviour
     {
         public static readonly string[] TelegraphNames =
             { "ПОЛНЫЙ НАЗАД", "МАЛЫЙ НАЗАД", "СТОП", "МАЛЫЙ ВПЕРЁД", "ПОЛНЫЙ ВПЕРЁД" };
         static readonly float[] TelegraphFactor = { -0.45f, -0.2f, 0f, 0.5f, 1f };
 
-        /// <summary>Доля полного хода для положения телеграфа −2..2 (минус — назад).</summary>
         public static float SpeedFactor(int telegraph) { return TelegraphFactor[Mathf.Clamp(telegraph, -2, 2) + 2]; }
 
         [Header("Команды")]
@@ -23,19 +15,18 @@ namespace MorskoyBoy
         public int telegraph;
         [Range(-1f, 1f)] public float rudderCmd;
 
-        /// <summary>Аналоговая команда педалей игрока. При отсутствии ввода действует телеграф.</summary>
         public float? PedalDrive { get; set; }
 
         [Header("Настройка")]
         public float maxSpeed = 16f;        // м/с на полном ходу
-        public float accelTime = 9f;        // с, за это время скорость почти доходит до заданной
+        public float accelTime = 9f;        // Разгон, с
         public float brakeTime = 7f;
         public float maxTurnRate = 7f;      // град/с на полном ходу
-        public float rudderRate = 0.6f;     // скорость перекладки руля, 1/с
+        public float rudderRate = 0.6f;     // Перекладка, 1/с
         public float turnLag = 1.2f;        // запаздывание поворота, с
         public float maxHeel = 6f;          // крен в повороте, град
-        public float maxList = 4f;          // постоянный крен при тяжёлом повреждении, град
-        public float waveGain = 1.6f;       // усиление качки (game feel, не физика)
+        public float maxList = 4f;          // Остаточный крен
+        public float waveGain = 1.6f;       // Усиление качки
 
         [Header("Состояние (только чтение)")]
         public float speed;
@@ -50,7 +41,6 @@ namespace MorskoyBoy
         [Tooltip("-1 / 0 / +1 — на какой борт крен от повреждений.")]
         public float listTarget;
 
-        /// <summary>Ускорение в первый момент разгона «стоп → полный вперёд», м/с². По нему нормируется телеметрия.</summary>
         public float ReferenceAccel { get { return maxSpeed / (accelTime / 3f); } }
 
         public bool Sinking { get; private set; }
@@ -63,7 +53,6 @@ namespace MorskoyBoy
 
         void Awake()
         {
-            // Корабль начинает там, где стоит в сцене.
             flatPos = new Vector3(transform.position.x, 0f, transform.position.z);
             heading = transform.eulerAngles.y;
         }
@@ -95,13 +84,11 @@ namespace MorskoyBoy
                 rudderCmd = 0f;
             }
 
-            // --- ход: медленный набор и сброс скорости ---
+            // Ход
             float driveFactor = SpeedFactor(telegraph);
             if (PedalDrive is float pedal)
                 driveFactor = pedal < 0f ? -pedal * SpeedFactor(-2) : pedal * SpeedFactor(2);
             float targetSpeed = driveFactor * maxSpeed;
-            // Скорость подходит к заданной по экспоненте: ускорение плавно сходит на нет, а не обрывается.
-            // Обрыв ускорения washout-фильтр платформы превратил бы в ложный «тормозной» наклон.
             bool speedingUp = Mathf.Abs(targetSpeed) > Mathf.Abs(speed);
             float tau = (speedingUp ? accelTime : brakeTime) / 3f;
             if (Sinking) tau *= 0.5f;
@@ -110,7 +97,7 @@ namespace MorskoyBoy
             float rawAccel = (speed - prevSpeed) / dt;
             surgeAccel = Mathf.Lerp(surgeAccel, rawAccel, 1f - Mathf.Exp(-dt / 0.3f));
 
-            // --- мягкая граница арены: корабль плавно разворачивает обратно (раздел 6 GDD) ---
+            // Граница арены
             float cmd = Mathf.Clamp(rudderCmd, -1f, 1f);
             float dist = flatPos.magnitude;
             if (dist > Balance.ArenaRadius)
@@ -122,7 +109,7 @@ namespace MorskoyBoy
                 cmd = Mathf.Lerp(cmd, steer, Mathf.Clamp01((dist - Balance.ArenaRadius) / 250f));
             }
 
-            // --- руль и поворот с запаздыванием ---
+            // Поворот
             rudder = Mathf.MoveTowards(rudder, cmd, rudderRate * dt);
             float speed01 = Mathf.Clamp01(Mathf.Abs(speed) / maxSpeed);
             float authority = Mathf.Sign(speed) * Mathf.Sqrt(speed01);
@@ -134,11 +121,11 @@ namespace MorskoyBoy
             Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
             flatPos += fwd * speed * dt;
 
-            // --- крен наружу в повороте ---
+            // Крен в повороте
             float heelTarget = -(yawRate / maxTurnRate) * speed01 * maxHeel;
             heelDeg = Mathf.Lerp(heelDeg, heelTarget, 1f - Mathf.Exp(-dt / 0.8f));
 
-            // --- качка на волне: высоты под носом, кормой и бортами ---
+            // Качка
             float time = Time.time;
             float hBow = Sea.Height(flatPos.x + fwd.x * 45f, flatPos.z + fwd.z * 45f, time);
             float hStern = Sea.Height(flatPos.x - fwd.x * 45f, flatPos.z - fwd.z * 45f, time);
@@ -151,10 +138,10 @@ namespace MorskoyBoy
             waveRollDeg = Mathf.Lerp(waveRollDeg, rawRoll, smooth);
             float heave = (hBow + hStern + hStbd + hPort) * 0.25f * 0.5f;
 
-            // --- постоянный крен от тяжёлых повреждений ---
+            // Крен от повреждений
             listDeg = Mathf.MoveTowards(listDeg, listTarget * maxList, 0.8f * dt);
 
-            // --- гибель: крен и дифферент нарастают, корабль уходит под воду ---
+            // Затопление
             float depth = 0f;
             if (Sinking)
             {

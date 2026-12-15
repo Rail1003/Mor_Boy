@@ -3,32 +3,17 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Манёвр ИИ: не столкнуться и не попасть под удар. Корабль смотрит на Horizon секунд вперёд.
-    /// Свой ход проигрывается по той же модели, что у ShipMotor (руль с запаздыванием, разгон и торможение),
-    /// для нескольких манёвров — руль как задумано / лево на борт / прямо / право на борт, ход как задуман /
-    /// полный / стоп. Чужие корабли (свои, противник, корабль игрока) идут по дуге своего текущего поворота.
-    ///
-    ///  • Столкновение топит обоих: расстояние меряется между корпусами — отрезками от кормы до носа минус
-    ///    полуширины; желаемый зазор — Margin.
-    ///  • Зоны поражения (DangerZone): манёвр плох, если корабль окажется в зоне, пока в неё бьёт удар, —
-    ///    по тем же правилам, по которым зона красится красным у игрока.
-    ///
-    /// Если задуманный манёвр безопасен, ИИ ничего не меняет. Иначе берёт лучший: столкновение хуже
-    /// попадания, попадание хуже отклонения от курса; при равенстве — ближе к задуманному, с предпочтением
-    /// поворота вправо (как по правилам расхождения судов: встречные отворачивают вправо).
-    /// </summary>
     public static class CollisionAvoidance
     {
         public const float Horizon = 20f;     // с вперёд
         const float Step = 0.5f;
         const int Steps = (int)(Horizon / Step);
-        public const float Margin = 45f;      // м, желаемый зазор между корпусами
-        const float ScanRange = 1100f;        // дальше — не успеют сойтись за горизонт
+        public const float Margin = 45f;      // Зазор, м
+        const float ScanRange = 1100f;
         const int MaxOthers = 16;
         const int MaxZones = 32;
-        const float ZonePenalty = 45f;        // очков за зону, под которую попадёт манёвр (зазор — 2 очка за метр до Margin)
-        const float ZoneStayPenalty = 6f;     // и за каждые полсекунды в ней под ударом
+        const float ZonePenalty = 45f;        // Штраф за зону
+        const float ZoneStayPenalty = 6f;     // За 0,5 с
 
         static readonly List<Ship> others = new List<Ship>(MaxOthers);
         static readonly Vector3[,] otherPos = new Vector3[MaxOthers, Steps + 1];
@@ -37,17 +22,12 @@ namespace MorskoyBoy
         static readonly float[] otherBeam = new float[MaxOthers];
 
         static readonly List<DangerZone> zones = new List<DangerZone>(MaxZones);
-        static readonly float[] zoneFrom = new float[MaxZones];   // с от сейчас: удар начинается…
+        static readonly float[] zoneFrom = new float[MaxZones];   // До удара, с
         static readonly float[] zoneTo = new float[MaxZones];     // …и заканчивается
 
         static readonly float[] rudders = new float[4];
         static readonly int[] telegraphs = new int[3];
 
-        /// <summary>
-        /// false — задуманный манёвр (navRudder, navTelegraph) безопасен. true — нужен другой:
-        /// rudder и telegraph — лучший манёвр, minGap — какой зазор между корпусами он даёт
-        /// (м, отрицательный — столкновение), zoneHits — под сколько ударов он всё же попадёт.
-        /// </summary>
         public static bool Choose(Ship me, float navRudder, int navTelegraph, out float rudder, out int telegraph, out float minGap, out int zoneHits)
         {
             rudder = navRudder;
@@ -74,7 +54,6 @@ namespace MorskoyBoy
                     float stay, gap;
                     if (ri == 0 && ti == 0) { gap = navGap; hits = navHits; stay = navStay; }
                     else gap = Simulate(me, r, t, out hits, out stay);
-                    // Столкновение — хуже всего; зазор меньше желаемого — немного хуже; попадание — между ними.
                     float score = (gap >= 0f ? Mathf.Min(gap, Margin) * 2f : -300f + gap * 2f)
                                 - hits * ZonePenalty - stay * ZoneStayPenalty
                                 - Mathf.Abs(r - navRudder) * 6f
@@ -92,7 +71,6 @@ namespace MorskoyBoy
             return true;
         }
 
-        /// <summary>Кто может оказаться рядом за горизонт (их путь — по дуге текущего поворота) и какие удары опасны.</summary>
         static bool Gather(Ship me)
         {
             others.Clear();
@@ -137,10 +115,6 @@ namespace MorskoyBoy
             }
         }
 
-        /// <summary>
-        /// Свой ход при постоянных руле и телеграфе. Возвращает наименьший зазор между корпусами за горизонт;
-        /// zoneHits — под сколько ударов попадёт корабль, stay — сколько шагов по полсекунды он простоит под ними.
-        /// </summary>
         static float Simulate(Ship me, float cmd, int telegraphCmd, out int zoneHits, out float stay)
         {
             ShipMotor m = me.motor;
@@ -174,7 +148,6 @@ namespace MorskoyBoy
                     if (gap < minGap) minGap = gap;
                 }
 
-                // Под ударом ли корабль на этом шаге: удар идёт (с запасом в полшага) и корпус в зоне.
                 float t = k * Step;
                 for (int i = 0; i < zones.Count; i++)
                 {
@@ -190,7 +163,6 @@ namespace MorskoyBoy
             return minGap;
         }
 
-        /// <summary>Наименьшее расстояние между отрезками ab и cd на воде (0 — пересекаются).</summary>
         public static float SegmentDistance(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
         {
             if (Cross(b - a, c - a) * Cross(b - a, d - a) < 0f && Cross(d - c, a - c) * Cross(d - c, b - c) < 0f) return 0f;

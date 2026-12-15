@@ -4,14 +4,8 @@ using UnityEngine;
 
 namespace MorskoyBoy.EditorTools
 {
-    /// <summary>
-    /// Меню редактора «Морской бой». «Собрать сцену» строит сцену боя из кода — дальше она правится прямо
-    /// в редакторе (см. SceneBuilder). «Собрать всё» — по порядку корабли флота, пришельцы, эффекты,
-    /// каталог кораблей и сцена.
-    /// </summary>
     public static class MorskoyBoyMenu
     {
-        // Тот же пункт продублирован в стандартном меню Tools — на случай, если своё меню не видно.
         [MenuItem("Tools/Morskoy Boy/Build Scene")]
         public static void BuildSceneFromTools() { SceneBuilder.Build(); }
 

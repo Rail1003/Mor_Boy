@@ -4,16 +4,6 @@ using UnityEngine.UI;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Мониторы мостика (раздел 4 GDD) — весь интерфейс игры, без плоского HUD перед лицом:
-    ///  • центральный — меню / противник / итог боя;
-    ///  • левый — РЛС кругового обзора: развёртка обегает экран, отметки целей вспыхивают, когда луч
-    ///    проходит по ним, и гаснут до следующего оборота; у центра — засветка от волн (больше при повреждениях);
-    ///  • правый — датчик корабля: стрелка прочности корпуса, ход, курс, руль, орудия, флот; чем меньше
-    ///    прочность, тем сильнее помехи — снег, полосы, мерцание, дрожь стрелки; каждое попадание — всплеск помех;
-    ///  • на пульте — дебаг-оверлей платформы: pitch и roll (раздел 2 GDD).
-    /// Все экраны — как кинескопы: строки развёртки и затемнение по краям.
-    /// </summary>
     public class BridgeMonitors : MonoBehaviour
     {
         const float RadarRange = 2400f;   // м, шкала
@@ -31,8 +21,6 @@ namespace MorskoyBoy
         static readonly Color Hostile = new Color(1f, 0.55f, 0.25f);
         static readonly Color RadarDim = new Color(0.25f, 0.65f, 0.35f);
 
-        // Ссылки на элементы экранов сохраняются в сцене.
-        // центральный
         [SerializeField] Text centerTitle, centerBody, centerFooter, enemyInfo;
         [SerializeField] RectTransform enemyGroup;
         [SerializeField] UiBar enemyBar;
@@ -52,16 +40,15 @@ namespace MorskoyBoy
 
         readonly StringBuilder sb = new StringBuilder(512);
 
-        // РЛС: кому принадлежит отметка, когда и где её высветил луч.
+        // Отметки РЛС
         object[] blipOwner;
         float[] blipTime, clutterTime, clutterBearing;
         float sweep;
-        // Датчик: показанная прочность, всплеск помех от попадания.
         float shownHp = 1f, lastHp = 1f, burst;
 
         public void Build(RectTransform center, RectTransform radar, RectTransform gauge, RectTransform platform)
         {
-            // --- центральный монитор ---
+            // Центральный монитор
             centerTitle = UiKit.Bold(UiKit.MakeText(center, "Title", new Vector2(0f, 235f), new Vector2(1180f, 90f), 58, TextAnchor.MiddleCenter, TextColor));
             centerBody = UiKit.MakeText(center, "Body", new Vector2(0f, -20f), new Vector2(1180f, 380f), 44, TextAnchor.MiddleCenter, TextColor);
             centerFooter = UiKit.MakeText(center, "Footer", new Vector2(0f, -262f), new Vector2(1200f, 60f), 26, TextAnchor.MiddleCenter, Dim);
@@ -73,7 +60,7 @@ namespace MorskoyBoy
             BuildRadar(radar);
             BuildGauge(gauge);
 
-            // --- дебаг-оверлей платформы ---
+            // Диагностика платформы
             UiKit.MakeText(platform, "Title", new Vector2(0f, 160f), new Vector2(580f, 50f), 26, TextAnchor.MiddleCenter, Dim).text = "4DOF · ТЕЛЕМЕТРИЯ";
             pitchText = UiKit.MakeText(platform, "Pitch", new Vector2(0f, 100f), new Vector2(560f, 44f), 28, TextAnchor.MiddleLeft, TextColor);
             pitchBar = new UiBar(platform, new Vector2(0f, 50f), new Vector2(520f, 34f), BarBack, Warn, true);
@@ -82,13 +69,12 @@ namespace MorskoyBoy
             CrtOverlay(platform);
         }
 
-        /// <summary>РЛС: шкала слева, справа — данные обзора.</summary>
         void BuildRadar(RectTransform screen)
         {
             Vector2 c = new Vector2(-300f, 0f);
             float d = ScopeRadius * 2f;
             UiKit.MakeRaw(screen, "Scope", c, new Vector2(d, d), ScreenArt.RadarScope(512), Color.white);
-            // Засветка от волн и отметки — под развёрткой.
+            // Засветка
             var dot = ScreenArt.Dot(64);
             clutter = new RawImage[40];
             for (int i = 0; i < clutter.Length; i++) clutter[i] = UiKit.MakeRaw(screen, "Clutter", c, new Vector2(10f, 10f), dot, Color.clear);
@@ -97,7 +83,7 @@ namespace MorskoyBoy
             radarSweep = UiKit.MakeRaw(screen, "Sweep", c, new Vector2(d, d), ScreenArt.RadarSweep(512), Color.white);
             UiKit.MakeRaw(screen, "Own", c, new Vector2(14f, 14f), dot, Color.white);
 
-            // Пеленги по краю шкалы, через 30°.
+            // Пеленги
             for (int b = 0; b < 360; b += 30)
             {
                 float a = b * Mathf.Deg2Rad, r = ScopeRadius + 20f;
@@ -110,7 +96,6 @@ namespace MorskoyBoy
             CrtOverlay(screen);
         }
 
-        /// <summary>Датчик корабля: циферблат прочности слева, данные справа, поверх всего — слой помех.</summary>
         void BuildGauge(RectTransform screen)
         {
             gaugeContent = UiKit.MakeGroup(screen, "Content");
@@ -136,7 +121,7 @@ namespace MorskoyBoy
             shipInfo = UiKit.MakeText(gaugeContent, "Info", new Vector2(320f, 70f), new Vector2(560f, 300f), 27, TextAnchor.UpperLeft, TextColor);
             fleetInfo = UiKit.MakeText(gaugeContent, "Fleet", new Vector2(320f, -190f), new Vector2(560f, 200f), 22, TextAnchor.UpperLeft, Dim);
 
-            // Помехи — поверх содержимого: снег, полосы и надпись.
+            // Помехи
             noise = UiKit.MakeRaw(screen, "Noise", Vector2.zero, screen.sizeDelta, ScreenArt.Noise(128), Color.clear);
             glitchBars = new Image[3];
             for (int i = 0; i < glitchBars.Length; i++)
@@ -147,7 +132,6 @@ namespace MorskoyBoy
             CrtOverlay(screen);
         }
 
-        /// <summary>Стекло кинескопа: строки развёртки и затемнение по краям.</summary>
         static void CrtOverlay(RectTransform screen)
         {
             var lines = UiKit.MakeRaw(screen, "Scanlines", Vector2.zero, screen.sizeDelta, ScreenArt.Scanlines(), new Color(1f, 1f, 1f, 0.35f));
@@ -169,8 +153,7 @@ namespace MorskoyBoy
 
         static Color HpColor(float hp01) { return hp01 > 0.6f ? Good : (hp01 > 0.35f ? Warn : Bad); }
 
-        // ---------- зоны поражения на РЛС ----------
-        // Слой создаётся в игре (пересобирать сцену не нужно): над шкалой, под развёрткой; видна только шкала.
+        // Зоны поражения
         const int CircleMarks = 24, StripMarks = 6, ShockMarks = 4;
         static readonly Vector2 ScopeCenter = new Vector2(-300f, 0f);
         RectTransform zoneLayer;
@@ -210,7 +193,6 @@ namespace MorskoyBoy
             if (shockRingTex != null) Destroy(shockRingTex);
         }
 
-        /// <summary>Точка мира на шкале РЛС в координатах слоя зон (центр — свой корабль, вверх — нос).</summary>
         static Vector2 ScopeLocal(Transform own, Vector3 world)
         {
             Vector3 to = world - own.position; to.y = 0f;
@@ -221,11 +203,6 @@ namespace MorskoyBoy
 
         static Color Alpha(Color c, float a) { c.a = a; return c; }
 
-        /// <summary>
-        /// Зоны поражения на шкале: видны всё время, не только под лучом развёртки (их рассчитывает
-        /// система предупреждения), мигают всё чаще к удару. Красные — по игроку, оранжевые — по другим.
-        /// Возвращает зону, под которую игрок попадёт раньше всего, если не сменит курс и ход.
-        /// </summary>
         DangerZone UpdateZones(Ship own, out int threats)
         {
             threats = 0;
@@ -377,7 +354,6 @@ namespace MorskoyBoy
                     }
                     else sb.Append("  ·  осталось ").Append(World.EnemiesAlive).Append(" из ").Append(World.Enemies.Count);
 
-                    // Сигнал атаки пришельца — самый срочный: уязвимость важнее остального.
                     AlienShip signal = null;
                     for (int i = 0; i < World.Aliens.Count; i++)
                     {
@@ -420,14 +396,13 @@ namespace MorskoyBoy
             }
         }
 
-        // ---------- РЛС ----------
+        // РЛС
 
         static bool Crossed(float from, float to, float bearing)
         {
             return to >= from ? bearing > from && bearing <= to : bearing > from || bearing <= to;
         }
 
-        /// <summary>Пеленг (0..360°, по часовой от носа) и дальность до точки.</summary>
         static void Polar(Transform own, Vector3 world, out float bearing, out float range)
         {
             Vector3 to = world - own.position; to.y = 0f;
@@ -476,7 +451,7 @@ namespace MorskoyBoy
                 }
             }
 
-            // Отметки гаснут за оборот развёртки — до следующего прохода луча.
+            // Затухание отметок
             for (int i = 0; i < blips.Length; i++)
             {
                 Color c = blips[i].color;
@@ -484,7 +459,7 @@ namespace MorskoyBoy
                 blips[i].color = c;
             }
 
-            // Засветка от волн у центра: чем сильнее повреждения, тем её больше и тем она ярче.
+            // Засветка
             float damage = own != null ? 1f - own.Hp01 : 0f;
             for (int i = 0; i < clutter.Length; i++)
             {
@@ -520,7 +495,7 @@ namespace MorskoyBoy
             }
             else sb.Append("ЦЕЛЕЙ НЕТ");
 
-            // Система предупреждения: попадёт ли удар, если не менять курс и ход, и что делать.
+            // Предупреждения
             sb.Append("\n\n");
             if (hit != null)
             {
@@ -545,7 +520,6 @@ namespace MorskoyBoy
             radarInfo.text = sb.ToString();
         }
 
-        /// <summary>Отметка цели: перерисовывается, только когда луч развёртки проходит по её пеленгу.</summary>
         void Paint(Transform own, object key, Vector3 world, float prev, float now, Color color, float size)
         {
             float b, r;
@@ -562,18 +536,18 @@ namespace MorskoyBoy
             blips[slot].color = color;
         }
 
-        // ---------- датчик корабля ----------
+        // Датчик корабля
 
         void UpdateGauge(float udt)
         {
             Ship ship = World.PlayerShip;
             float hp = ship != null ? ship.Hp01 : 1f;
-            if (hp < lastHp - 0.002f) burst = 1f;               // попадание — всплеск помех
+            if (hp < lastHp - 0.002f) burst = 1f;               // Всплеск помех
             lastHp = hp;
             burst = Mathf.MoveTowards(burst, 0f, udt * 1.6f);
             shownHp = Mathf.Lerp(shownHp, hp, 1f - Mathf.Exp(-udt * 4f));
 
-            // Помехи: нет выше 85%, сильнее к нулю, плюс всплеск от попадания.
+            // Помехи
             float k = Mathf.Clamp01((0.85f - hp) / 0.75f);
             float n = Mathf.Clamp01(k + burst * 0.6f);
 
@@ -595,7 +569,6 @@ namespace MorskoyBoy
                     glitchBars[i].rectTransform.sizeDelta = new Vector2(glitchBars[i].rectTransform.sizeDelta.x, Random.Range(4f, 18f + 30f * n));
                 }
             }
-            // Картинка дёргается и мигает; при тяжёлых повреждениях иногда гаснет совсем.
             gaugeContent.anchoredPosition = Random.value < n * 0.3f
                 ? new Vector2(Random.Range(-1f, 1f), Random.Range(-1f, 1f)) * 12f * n
                 : Vector2.Lerp(gaugeContent.anchoredPosition, Vector2.zero, 0.5f);

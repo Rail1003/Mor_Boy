@@ -53,3 +53,10 @@ desktop.ini
 # CGHEVEN (бесплатная лицензия запрещает выкладывать исходные файлы): видео порталов не коммитим
 Assets/MorskoyBoy/Resources/Fx/Portal_*.mp4
 Assets/MorskoyBoy/Resources/Fx/Portal_*.mp4.meta
+
+# Скрипты отчёта
+/output/git_report/work/build_report.py
+/output/git_report/work/github_pr.py
+/output/git_report/work/make_branches.ps1
+/output/git_report/work/read_prs.py
+/output/git_report/work/resolve.ps1

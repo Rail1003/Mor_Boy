@@ -1,10 +1,5 @@
 namespace Bhaptics.SDK2
 {
-    /// <summary>
-    /// iOS/visionOS backend: a thin adapter from <see cref="IBhapticsBackend"/> to the native
-    /// boundary <see cref="BhapticsPluginNative"/> (which no-ops off-device). No external bHaptics
-    /// Player is required on Apple — playback runs over CoreBluetooth in the native framework.
-    /// </summary>
     internal class AppleBleBackend : IBhapticsBackend
     {
         public bool Initialize(string appId, string apiKey, string json)

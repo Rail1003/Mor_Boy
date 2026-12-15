@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>Кольцо ударной волны: расходится по воде и бьёт каждый корабль один раз.</summary>
     public class ShockRing : MonoBehaviour
     {
         const int Segments = 72;
@@ -18,7 +17,7 @@ namespace MorskoyBoy
         float radius = 60f;
         float damage = BaseDamage;
         readonly HashSet<Ship> struck = new HashSet<Ship>();
-        DangerZone zone;   // для РЛС: кольцо видно на экране, пока расходится
+        DangerZone zone;   // Для РЛС
 
         public static void Spawn(Vector3 flatCenter, Color color, float damage)
         {
@@ -64,7 +63,6 @@ namespace MorskoyBoy
                 if (d.magnitude > radius) continue;
                 struck.Add(s);
 
-                // Носом к волне — урон втрое меньше.
                 Vector3 toSource = -d.normalized;
                 float bowOn = Mathf.Clamp01(Vector3.Dot(s.transform.forward, toSource));
                 float factor = Mathf.Lerp(1f, 0.3f, bowOn);
@@ -72,7 +70,6 @@ namespace MorskoyBoy
                 Vector3 localFrom = s.transform.InverseTransformDirection(toSource);
                 Vfx.Splash(s.transform.position, 40f);
                 s.ApplyDamage(damage * factor, s.AimPosition, d.normalized, true);
-                // Событие «Ударная волна»: один сильный удар по тангажу.
                 if (player && s.IsAlive) GameEvents.Raise(MotionEventType.Shockwave, localFrom, factor);
             }
 

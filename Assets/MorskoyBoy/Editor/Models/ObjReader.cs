@@ -6,17 +6,13 @@ using UnityEngine;
 
 namespace MorskoyBoy.EditorTools
 {
-    /// <summary>
-    /// Простой читатель OBJ, который, в отличие от импортёра Unity, сохраняет объекты «o» по отдельности.
-    /// Координаты переводятся в левую систему Unity так же, как это делает стандартный импорт (x → −x).
-    /// </summary>
     public class ObjReader
     {
         public class Part
         {
             public string name;
             public readonly List<string> materials = new List<string>();
-            public readonly List<List<int[]>> faces = new List<List<int[]>>();   // по материалам: список полигонов (тройки v/vt)
+            public readonly List<List<int[]>> faces = new List<List<int[]>>();   // По материалам
             public Bounds bounds;
             public int FaceCount { get { int n = 0; foreach (var f in faces) n += f.Count; return n; } }
         }

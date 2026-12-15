@@ -9,12 +9,6 @@ using UnityEngine.SceneManagement;
 
 namespace MorskoyBoy.EditorTools
 {
-    /// <summary>
-    /// Инопланетные корабли из Ultimate Spaceships (Quaternius, CC0; Models/Aliens) → префабы
-    /// Resources/Ships/Alien_&lt;имя&gt; в разметке Poseidon: Model, Emitter под корпусом (точка луча и сгустков),
-    /// коллайдер. Длина — 200 м (у босса AlienShip увеличивает её ещё в Balance.BossScale раз), нос — к +Z.
-    /// Картинки для проверки — в Logs/AlienPreview. Меню: «Морской бой → Собрать инопланетные корабли».
-    /// </summary>
     public static class AlienModelsBuilder
     {
         const string AliensDir = "Assets/MorskoyBoy/Models/Aliens";
@@ -25,10 +19,10 @@ namespace MorskoyBoy.EditorTools
         class Def
         {
             public string name, color;
-            public float yaw;   // поворот модели, чтобы нос смотрел к +Z (проверено по картинкам)
+            public float yaw;   // Ориентация носа
         }
 
-        // Цвета — разные, чтобы четыре пришельца «Вторжения» не сливались.
+        // Палитра
         static readonly Def[] Ships =
         {
             new Def { name = "Bob", color = "Purple" },
@@ -74,7 +68,6 @@ namespace MorskoyBoy.EditorTools
             var importer = AssetImporter.GetAtPath(fbx) as ModelImporter;
             if (importer == null) return def.name + ": нет модели " + fbx + " — пропущен";
 
-            // Один материал на корабль: текстура-палитра выбранного цвета, металлический блеск.
             string matPath = dir + "/" + def.name + ".mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
             if (mat == null)
@@ -151,13 +144,12 @@ namespace MorskoyBoy.EditorTools
 
                 var ship = Object.Instantiate(prefab);
                 pru.AddSingleGO(ship);
-                // Красный шар — точка излучателя (луч и сгустки), должна быть под корпусом.
+                // Уязвимая точка
                 var red = Vfx.UnlitInstance(new Color(1f, 0.15f, 0.1f, 1f));
                 pru.AddSingleGO(Vfx.Prim(PrimitiveType.Sphere, "EmitterMark", null, ship.transform.Find("Emitter").position, Vector3.one * 8f, red));
 
                 Bounds b = RenderBounds(ship);
                 float size = Mathf.Max(b.size.x, b.size.z) * 0.62f;
-                // Сверху и сбоку нос (+Z) — справа.
                 FleetBuilder.Shot(pru, PreviewDir + "/" + id + "_top.png", 900, 600, b.center + Vector3.up * 400f, Quaternion.LookRotation(Vector3.down, Vector3.left), true, size);
                 FleetBuilder.Shot(pru, PreviewDir + "/" + id + "_side.png", 900, 600, b.center + Vector3.right * 400f, Quaternion.LookRotation(Vector3.left, Vector3.up), true, size);
                 Vector3 far = b.center + new Vector3(260f, 140f, 300f);

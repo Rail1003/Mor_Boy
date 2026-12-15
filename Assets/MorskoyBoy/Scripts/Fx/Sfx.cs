@@ -2,11 +2,6 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Звуки. Залп, попадание, взрыв, всплески и ход корабля — записи из Naval Battle Sound Set (qubodup, CC0)
-    /// в Resources/Audio/NavalBattle; тревога, зарядка и луч пришельца, щелчок рычага — синтез кодом.
-    /// Если записей нет, всё синтезируется.
-    /// </summary>
     public static class Sfx
     {
         const int Rate = 44100;
@@ -31,7 +26,7 @@ namespace MorskoyBoy
             ui = go.AddComponent<AudioSource>();
             ui.spatialBlend = 0f;
             ui.playOnAwake = false;
-            ui.ignoreListenerPause = true;   // щелчки рычага слышны и на паузе
+            ui.ignoreListenerPause = true;   // Включая паузу
         }
 
         static void LoadRecorded()
@@ -56,7 +51,6 @@ namespace MorskoyBoy
             return c != null ? c : fallback;
         }
 
-        /// <summary>Всплеск от промаха: случайная запись из нескольких, чтобы залп не звучал одним щелчком.</summary>
         public static void PlaySplash(Vector3 pos, float volume)
         {
             var clip = Splashes.Length > 0 ? Splashes[Random.Range(0, Splashes.Length)] : Splash;
@@ -105,7 +99,7 @@ namespace MorskoyBoy
             src.playOnAwake = false;
         }
 
-        // ---------- синтез ----------
+        // Синтез
 
         static AudioClip Make(string name, float[] data)
         {
@@ -158,13 +152,13 @@ namespace MorskoyBoy
             Normalize(boom, 0.95f);
             Boom = Make("Boom", boom);
 
-            // Попадание: металлический удар.
+            // Попадание
             var hit = Noise(0.7f, 0.25f, 6f, 23);
             AddTone(hit, 180f, -0.4f, 0.3f, 9f);
             Normalize(hit, 0.9f);
             Hit = Make("Hit", hit);
 
-            // Большой взрыв: гибель корабля.
+            // Взрыв
             var big = Noise(2.6f, 0.04f, 1.6f, 37);
             AddTone(big, 40f, -0.2f, 0.4f, 2.5f);
             Normalize(big, 0.95f);
@@ -187,7 +181,7 @@ namespace MorskoyBoy
             }
             Alarm = Make("Alarm", alarm);
 
-            // Предупреждение о зоне поражения: три коротких высоких сигнала, как у системы предупреждения об облучении.
+            // Предупреждение
             int wn = (int)(0.5f * Rate);
             var warning = new float[wn];
             for (int i = 0; i < wn; i++)
@@ -200,7 +194,7 @@ namespace MorskoyBoy
             }
             Warning = Make("Warning", warning);
 
-            // Гул машин: частоты кратны 0,5 Гц, чтобы 2-секундная петля замыкалась без щелчка.
+            // Гул машин
             int hn = 2 * Rate;
             var hum = new float[hn];
             for (int i = 0; i < hn; i++)
@@ -212,7 +206,7 @@ namespace MorskoyBoy
             Normalize(hum, 0.6f);
             Hum = Make("Hum", hum);
 
-            // Зарядка пришельца: растущий тон.
+            // Зарядка
             int cn = 3 * Rate;
             var charge = new float[cn];
             float phase = 0f;

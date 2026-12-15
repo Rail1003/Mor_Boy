@@ -4,12 +4,7 @@ using UnityEngine.Video;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Портал, из которого выходит пришелец: вертикальное кольцо над водой, обращённое к флоту.
-    /// Картинка — зацикленное видео Magic Portal Loop (CGHEVEN, бесплатная лицензия) из Resources/Fx,
-    /// снятое на чёрном и сложенное со сценой. Одно видео на клип проигрывается для всех порталов сразу.
-    /// Портал раскрывается, держится, пока корабль выходит, и схлопывается; свет портала ложится на воду.
-    /// </summary>
+    // Magic Portal Loop (CGHEVEN)
     public class AlienPortal : MonoBehaviour
     {
         static readonly Dictionary<string, VideoPlayer> players = new Dictionary<string, VideoPlayer>();
@@ -25,9 +20,6 @@ namespace MorskoyBoy
         Color tint;
         float openTime, holdTime, closeTime, t;
 
-        /// <param name="facing">Куда смотрит портал (на флот).</param>
-        /// <param name="size">Диаметр кольца, м.</param>
-        /// <param name="clip">Видео в Resources/Fx; нет его — портала нет, корабль просто выходит из вспышки.</param>
         public static AlienPortal Spawn(Vector3 center, Vector3 facing, float size, string clip, Color tint,
                                         float openTime, float holdTime, float closeTime)
         {
@@ -46,7 +38,6 @@ namespace MorskoyBoy
             p.mat = new Material(shader);
             p.mat.mainTexture = video;
             p.tint = tint;
-            // Кольцо в кадре занимает примерно половину высоты — квад вдвое больше кольца.
             float aspect = video.width / (float)Mathf.Max(1, video.height);
             p.fullScale = new Vector3(size * 2f * aspect, size * 2f, 1f);
             p.quad = Vfx.Prim(PrimitiveType.Quad, "Ring", go.transform, Vector3.zero, Vector3.zero, p.mat).transform;
@@ -67,7 +58,6 @@ namespace MorskoyBoy
             return p;
         }
 
-        /// <summary>Видео клипа, общее для всех порталов: VideoPlayer пишет кадры в RenderTexture.</summary>
         static RenderTexture Video(string clipName)
         {
             VideoPlayer vp;
@@ -97,7 +87,7 @@ namespace MorskoyBoy
             else if (t < openTime + holdTime) k = 1f;
             else k = 1f - Mathf.SmoothStep(0f, 1f, (t - openTime - holdTime) / closeTime);
 
-            // Раскрытие — из точки, с лёгким вращением, как воронка.
+            // Раскрытие
             quad.localScale = fullScale * k;
             quad.localRotation = Quaternion.Euler(0f, 0f, t * 12f);
             Color c = tint;

@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>Передаёт события игры в паттерны приложения bHaptics SDK2.</summary>
     public sealed class BhapticsAdapter : MonoBehaviour
     {
         const string LibraryTypeName = "Bhaptics.SDK2.BhapticsLibrary";
@@ -59,8 +58,6 @@ namespace MorskoyBoy
             if (paused) StopPlayback();
         }
 
-        // Проект запускается и до импорта SDK2. Сигнатуры SDK2 из лекции (6 аргументов)
-        // и текущей версии (7 аргументов) различаются необязательным requestId.
         void BindSdk()
         {
             Type library = FindLibrary();
@@ -125,7 +122,6 @@ namespace MorskoyBoy
             float angle = 0f;
             if (IsDirectional(type))
             {
-                // У события перед паттерна соответствует +Z корабля. SDK вращает против часовой стрелки.
                 angle = Mathf.Repeat(Mathf.Atan2(-direction.x, direction.z) * Mathf.Rad2Deg, 360f);
             }
 
@@ -261,7 +257,7 @@ namespace MorskoyBoy
                 return;
             }
 
-            // Air принимает сетку из 32 индексов: соседние вертикальные пары соответствуют одному мотору.
+            // Сетка Air
             int[] motors = new int[32];
             int strength = Mathf.Clamp(Mathf.RoundToInt(intensity * 50f), 1, 50);
             motors[1] = strength;

@@ -2,21 +2,16 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Снаряд. Летит по дуге и долетает с задержкой; промах виден по всплеску, попадание — по вспышке
-    /// (раздел 3 GDD). Тем же классом летают медленные сгустки пришельца, от которых можно уйти манёвром.
-    /// </summary>
     public class Projectile : MonoBehaviour
     {
         Team team;
-        bool fromPlayer;   // снаряд игрока: может попасть и в союзника (огонь по своим)
-        bool bolt;   // крупный медленный сгусток пришельца, а не снаряд
+        bool fromPlayer;   // Снаряд игрока
+        bool bolt;   // Сгусток
         float damage;
         float gravity;
         float life;
         Vector3 vel;
 
-        /// <summary>Запуск в точку: время полёта = дальность / скорость, вертикальная скорость подбирается под дугу.</summary>
         public static Projectile Spawn(Team team, Vector3 from, Vector3 target, float speed, float gravity, float damage, float size, Color color, bool fromPlayer = false)
         {
             var go = Vfx.Prim(PrimitiveType.Sphere, "Projectile", World.Root, from, Vector3.one * size, Vfx.Unlit(color));
@@ -42,10 +37,6 @@ namespace MorskoyBoy
             return p;
         }
 
-        /// <summary>
-        /// Ускорение для стрельбы навесом: снаряд со скоростью speed по горизонтали входит в воду под углом
-        /// descentDeg — круто сверху, поэтому бьёт туда, где отмечена зона, а не в борт корабля перед ней.
-        /// </summary>
         public static float LobGravity(Vector3 from, Vector3 target, float speed, float descentDeg, float minGravity)
         {
             Vector3 flat = target - from;
@@ -56,7 +47,6 @@ namespace MorskoyBoy
             return Mathf.Max(minGravity, g);
         }
 
-        /// <summary>Время полёта до точки — как его считает Spawn.</summary>
         public static float FlightTime(Vector3 from, Vector3 target, float speed)
         {
             Vector3 flat = target - from;
@@ -74,7 +64,6 @@ namespace MorskoyBoy
             vel.y -= gravity * dt;
             Vector3 pos = prev + vel * dt;
 
-            // Первые мгновения полёта не проверяем: снаряд ещё рядом со своим кораблём.
             if (life > 0.3f)
             {
                 RaycastHit hit;
@@ -115,7 +104,6 @@ namespace MorskoyBoy
             float d = to.magnitude;
             if (d < 500f) Sfx.PlaySplash(pos, 0.6f);
 
-            // Событие «Близкий промах врага»: слабый толчок со стороны всплеска.
             if (team == Team.Enemy && d < 90f)
                 GameEvents.Raise(MotionEventType.NearMiss, player.transform.InverseTransformDirection(to), 1f - d / 90f);
         }

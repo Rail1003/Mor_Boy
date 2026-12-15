@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>Мигающий индикатор на пульте: горит duty-долю периода, со своим сдвигом фазы.</summary>
     public class PanelLight : MonoBehaviour
     {
         public float period = 1.2f;

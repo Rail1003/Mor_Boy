@@ -3,15 +3,6 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// ИИ надводного корабля (раздел 6 GDD): союзник или враг в «Битве людей». На старте идёт строем,
-    /// затем держится на дистанции боя от ближайшей цели другой стороны, медленно маневрирует по точкам
-    /// вокруг неё и стреляет сам — реже и слабее игрока. Если игрок объявлен изменником, союзники
-    /// переключаются на него. Не сталкивается и уходит из зон поражения: перед каждым манёвром проверяет на 20 с вперёд,
-    /// не сойдутся ли корпуса и не попадёт ли он под удар (CollisionAvoidance), и отворачивает или меняет ход.
-    /// Сложного ИИ нет намеренно.
-    /// Когда на корабль пересаживается игрок, компонент выключается.
-    /// </summary>
     public class ShipAI : MonoBehaviour
     {
         public float preferredRange = 850f;
@@ -23,9 +14,9 @@ namespace MorskoyBoy
         float fireDelay;
         Vector3 aimError;
 
-        const float LayTime = 3.5f;      // с: зона поражения на воде до залпа
-        const float LobDescent = 30f;    // град: угол падения снарядов в зону
-        DangerZone laying;               // зона, в которую готовится залп
+        const float LayTime = 3.5f;      // Предупреждение, с
+        const float LobDescent = 30f;    // Угол падения, °
+        DangerZone laying;               // Зона залпа
         Vector3 layPoint;
         float layTimer;
 
@@ -47,7 +38,7 @@ namespace MorskoyBoy
             MainBattery battery = ship.battery;
             bool fleet = ship.Team == Team.Fleet;
             Vector3 me = ship.transform.position; me.y = 0f;
-            // Изменника флот топит в первую очередь, а противник его не трогает.
+            // Смена цели
             Ship player = World.PlayerShip;
             bool hunt = fleet && World.PlayerTraitor && player != null && player.IsAlive && player != ship;
             IDamageable target = hunt ? player
@@ -62,7 +53,6 @@ namespace MorskoyBoy
                 return;
             }
 
-            // Орудия всё время смотрят на цель, с ошибкой наводки.
             aimTimer -= dt;
             if (aimTimer <= 0f)
             {
@@ -73,7 +63,6 @@ namespace MorskoyBoy
             battery.AimPoint = laying != null ? layPoint : target.AimPosition + aimError;
             battery.HasAim = true;
 
-            // До начала боя — просто идём строем малым ходом.
             if (!World.BattleActive)
             {
                 CancelLay();
@@ -81,7 +70,7 @@ namespace MorskoyBoy
                 return;
             }
 
-            // Точка на окружности вокруг цели, чуть впереди по ходу обхода.
+            // Точка обхода
             Vector3 targetPos = target.AimPosition; targetPos.y = 0f;
             Vector3 fromTarget = me - targetPos;
             float bearing = Mathf.Atan2(fromTarget.x, fromTarget.z) * Mathf.Rad2Deg;
@@ -91,7 +80,7 @@ namespace MorskoyBoy
             float want = Mathf.Atan2(toWp.x, toWp.z) * Mathf.Rad2Deg;
             float steer = Mathf.Clamp(Mathf.DeltaAngle(motor.heading, want) / 30f, -1f, 1f);
 
-            // Курс на точку обхода малым ходом — с поправкой на расхождение с другими кораблями.
+            // Курс обхода
             Drive(steer, 1, dt);
 
             flipTimer -= dt;
@@ -101,8 +90,6 @@ namespace MorskoyBoy
                 flipTimer = Random.Range(35f, 70f);
             }
 
-            // Стрельба. По стороне игрока (противник, или флот против изменника) — с предупреждением:
-            // сначала зона поражения там, где цель будет к приходу снарядов, через LayTime с — залп в неё навесом.
             bool warns = !fleet || hunt;
             if (laying != null)
             {
@@ -112,7 +99,6 @@ namespace MorskoyBoy
                     if (battery.Ready && battery.AlignedCount > 0)
                     {
                         float flight = Projectile.FlightTime(ship.transform.position, layPoint, battery.shellSpeed);
-                        // Ракеты этого залпа (каждый N-й) приходят позже снарядов — зона держится и для них.
                         float tail = battery.SalvosToMissiles == 0 ? 2.5f + 0.35f * battery.launchers.Length : 0.6f;
                         if (battery.Fire(LobDescent)) laying.SetImpact(flight, tail);
                         else laying.Cancel();
@@ -137,7 +123,6 @@ namespace MorskoyBoy
             }
         }
 
-        /// <summary>Зона поражения на воде: туда, где цель окажется к приходу залпа, если не сменит курс и ход.</summary>
         void StartLay(IDamageable target, bool fleet)
         {
             MainBattery battery = ship.battery;
@@ -151,15 +136,14 @@ namespace MorskoyBoy
                 flight = Projectile.FlightTime(from, p, battery.shellSpeed);
                 p = DangerZone.Predict(targetShip, LayTime + flight);
             }
-            // Ошибка наводки сдвигает зону; снаряды падают в неё.
+            // Ошибка наведения
             Vector2 e = Random.insideUnitCircle * (fleet ? Balance.AllyInaccuracy : Balance.EnemyInaccuracy) * 0.35f;
             layPoint = p + new Vector3(e.x, 0f, e.y);
-            // Ракеты этого залпа рвутся шире снарядов.
             float radius = battery.spread + 8f;
             if (battery.SalvosToMissiles == 0) radius = Mathf.Max(radius, 45f);
             float impact = LayTime + Projectile.FlightTime(from, layPoint, battery.shellSpeed);
             laying = DangerZone.Circle(layPoint, radius, impact, 0.6f, targetShip);
-            laying.OnlyTarget = fleet;   // флот бьёт только изменника — союзникам этот залп не опасен
+            laying.OnlyTarget = fleet;
             layTimer = LayTime;
         }
 
@@ -171,15 +155,14 @@ namespace MorskoyBoy
 
         void OnDisable() { CancelLay(); }
 
-        // Расхождение: манёвр пересчитывается несколько раз в секунду, выбранный держится не меньше AvoidHold.
+        // Расхождение
         const float AvoidEvery = 0.3f, AvoidHold = 1.2f;
         float avoidCheck = -1f, avoidLeft, avoidRudder;
         int avoidTelegraph;
 
-        /// <summary>Руль и телеграф по замыслу ИИ — если они не ведут к столкновению; иначе отворот (CollisionAvoidance).</summary>
         void Drive(float rudder, int telegraph, float dt)
         {
-            if (avoidCheck < 0f) avoidCheck = Random.Range(0f, AvoidEvery);   // корабли считают в разные кадры
+            if (avoidCheck < 0f) avoidCheck = Random.Range(0f, AvoidEvery);   // Разные кадры
             avoidCheck -= dt;
             avoidLeft -= dt;
             if (avoidCheck <= 0f)

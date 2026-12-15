@@ -10,16 +10,6 @@ using UnityEngine.SceneManagement;
 
 namespace MorskoyBoy.EditorTools
 {
-    /// <summary>
-    /// Собирает префаб линкора из модели Richelieu (Source~/Richelieu.obj).
-    /// Исходный OBJ хранит 133 детали без пивотов и с битыми материалами, поэтому сборка такая:
-    ///  • текстуры назначаются деталям по таблице ниже (подобраны по виду);
-    ///  • три башни вырезаются в отдельные меши с пивотом на оси поворота, стволы — отдельно, с пивотом на цапфах;
-    ///  • всё остальное склеивается по материалам в несколько мешей — меньше draw call'ов в VR;
-    ///  • геометрия внутри объёма мостика уходит в BridgeShell: у корабля игрока он скрыт, вместо него стоит интерьер.
-    /// Результат: Generated/Richelieu_Parts.obj, материалы и Resources/Ships/Richelieu.prefab.
-    /// Меню: «Морской бой → Собрать модель линкора».
-    /// </summary>
     public static class RichelieuBuilder
     {
         public const string SourcePath = "Assets/MorskoyBoy/Models/Richelieu/Source~/Richelieu.obj";
@@ -28,7 +18,7 @@ namespace MorskoyBoy.EditorTools
         const string PartsPath = OutDir + "/Richelieu_Parts.obj";
         public const string PrefabPath = "Assets/MorskoyBoy/Resources/Ships/Richelieu.prefab";
 
-        // Пол мостика (точка BridgeAnchor) и объём рубки относительно него — как в Bridge.cs (7 × 3 × 6 м).
+        // Пол мостика
         public static Vector3 BridgeFloor = new Vector3(0f, 20.6f, 0.4f);
         static readonly Vector3 RoomMin = new Vector3(-3.7f, -0.3f, -3.0f);
         static readonly Vector3 RoomMax = new Vector3(3.7f, 3.3f, 3.5f);
@@ -37,11 +27,11 @@ namespace MorskoyBoy.EditorTools
         static readonly TurretDef[] Turrets =
         {
             new TurretDef { name = "TurretA", part = "090-", forward = 1 },    // 380 мм, нижняя носовая
-            new TurretDef { name = "TurretB", part = "091-", forward = 1 },    // 380 мм, возвышенная носовая
+            new TurretDef { name = "TurretB", part = "091-", forward = 1 },    // Носовая, 380 мм
             new TurretDef { name = "TurretC", part = "087-", forward = -1 },   // 152 мм, кормовая по оси
         };
 
-        // Ключ материала → текстура (null — окрашенная сталь без текстуры).
+        // Карта текстур
         static readonly Dictionary<string, string> Textures = new Dictionary<string, string>
         {
             { "hull", "fsb003_richelieu_1944_a" },
@@ -109,7 +99,6 @@ namespace MorskoyBoy.EditorTools
                 turretInfos.Add(CutTurret(obj, def, parts, groups));
             }
 
-            // Корпус и надстройки: по материалам; треугольники внутри рубки — в BridgeShell.
             var hull = new Dictionary<string, Group>();
             var shell = new Dictionary<string, Group>();
             var room = new Bounds();
@@ -181,7 +170,6 @@ namespace MorskoyBoy.EditorTools
                 Child(root.transform, "BridgeAnchor", BridgeFloor, Quaternion.identity);
                 Child(root.transform, "AimPoint", new Vector3(0f, 8f, 0f), Quaternion.identity);
 
-                // Простые коллайдеры: корпус и надстройка. Попадания снарядов ищутся лучом.
                 var cols = Child(root.transform, "Colliders", Vector3.zero, Quaternion.identity);
                 Box(cols, "HullCollider", new Vector3(0f, 0.5f, 0f), new Vector3(21f, 12f, 160f));
                 Box(cols, "SuperstructureCollider", new Vector3(0f, 14f, -8f), new Vector3(14f, 16f, 50f));
@@ -206,11 +194,6 @@ namespace MorskoyBoy.EditorTools
             return c / n;
         }
 
-        /// <summary>
-        /// Делит башню на корпус и стволы. Лоб башни — последний срез вдоль оси ствола, где геометрия
-        /// поднимается выше 60 % высоты башни: впереди него остаются только стволы, они ниже крыши.
-        /// Полигоны целиком впереди лба — стволы. Ось поворота — середина корпуса, цапфы — у лба.
-        /// </summary>
         static TurretInfo CutTurret(ObjReader obj, TurretDef def, List<ObjReader.Part> parts, List<Group> groups)
         {
             float s = def.forward;
@@ -278,7 +261,6 @@ namespace MorskoyBoy.EditorTools
             return info;
         }
 
-        /// <summary>Пишет группы в один OBJ, каждую в своих локальных осях (обратно в правую систему OBJ: x → −x).</summary>
         static void WriteObj(ObjReader obj, List<Group> groups, string path)
         {
             var inv = CultureInfo.InvariantCulture;

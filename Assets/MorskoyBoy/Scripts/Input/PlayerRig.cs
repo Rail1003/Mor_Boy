@@ -2,25 +2,13 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Что делать с тем, что Quest 3 читает наклон кресла как движение головы (раздел 2 GDD, риск 2).
-    /// Выбирается на первом тесте с железом.
-    /// </summary>
     public enum MotionCompMode
     {
-        /// <summary>Ничего не компенсировать — пока платформа не подключена.</summary>
         Off,
-        /// <summary>Корабль в кадре наклоняется только за счёт трекинга: риг держится ровно, наклон даёт само кресло.</summary>
         TrackingOnly,
-        /// <summary>Движение платформы вычитается из позы камеры (по командным углам адаптера).</summary>
         SubtractPlatform
     }
 
-    /// <summary>
-    /// Риг игрока: точка посадки капитана → пространство трекинга → камера-голова.
-    /// Риг каждый кадр следует за якорем головы на мостике текущего корабля, поэтому пересадка —
-    /// это просто смена якоря (раздел 4 GDD).
-    /// </summary>
     public class PlayerRig : MonoBehaviour
     {
         public static PlayerRig I { get; private set; }
@@ -65,17 +53,12 @@ namespace MorskoyBoy
         void OnDisable() { Application.onBeforeRender -= ApplyHeadPose; }
         void OnDestroy() { if (I == this) I = null; }
 
-        /// <summary>Посадить игрока в точку головы капитана на мостике.</summary>
         public void Follow(Transform headAnchor)
         {
             anchor = headAnchor;
             SnapToAnchor();
         }
 
-        /// <summary>
-        /// Калибровка одной кнопкой (раздел 4 GDD): текущее положение и направление головы
-        /// становятся положением головы капитана в кресле.
-        /// </summary>
         public void Calibrate()
         {
             ShipInput input = ShipInput.I;
@@ -106,7 +89,7 @@ namespace MorskoyBoy
 
             if (input.Desktop)
             {
-                // Режим проверки без гарнитуры: голова в точке посадки, осмотр мышью с зажатой ПКМ.
+                // Без шлема
                 Vector2 d;
                 if (input.MouseLook(out d))
                 {
@@ -122,7 +105,7 @@ namespace MorskoyBoy
                 return;
             }
 
-            // Ждём устойчивой позы перед первой калибровкой. Нулевая позиция допустима.
+            // Стабилизация трекинга
             if ((!calibrated || !positionCalibrated) && input.TryGetHead(out _, out _, out bool positionTracked))
             {
                 if (!calibrated || positionTracked)
@@ -163,7 +146,6 @@ namespace MorskoyBoy
             PlatformAdapter adapter = PlatformAdapter.I;
             if (!desktop && motionComp == MotionCompMode.SubtractPlatform && adapter != null && adapter.IsSending)
             {
-                // Компенсируем только командный наклон. Yaw и Heave в X-DOF — скорости/ускорения, не поза.
                 PlatformFrame command = adapter.Command;
                 Quaternion platform = Quaternion.Euler(command.pitch, 0f, command.roll);
                 Quaternion inv = Quaternion.Inverse(platform);
@@ -175,7 +157,6 @@ namespace MorskoyBoy
             trackingSpace.localRotation = rot;
         }
 
-        // LateUpdate обновляет позу в кадре игры, onBeforeRender снимает актуальную позу для XR.
         void ApplyHeadPose()
         {
             ShipInput input = ShipInput.I;

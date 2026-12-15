@@ -3,11 +3,6 @@ using UnityEngine.UI;
 
 namespace Bhaptics.SDK2
 {
-    /// <summary>
-    /// A single device row inside <see cref="BhapticsAppleUI"/>: device name / state, and a
-    /// Connect (<see cref="BhapticsAppleDevices.Pair"/>) or Disconnect
-    /// (<see cref="BhapticsAppleDevices.Unpair"/>) button.
-    /// </summary>
     public class BhapticsAppleDeviceUI : MonoBehaviour
     {
         private static readonly Color ConnectColor = new Color32(0x52, 0x67, 0xF9, 0xFF);

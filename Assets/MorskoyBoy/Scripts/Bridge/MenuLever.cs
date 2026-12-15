@@ -3,11 +3,6 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Рычаг меню на пульте (раздел 5 GDD): игрок берёт его контроллером (боковая кнопка grip),
-    /// переводит на нужный пункт и подтверждает курком. Верхний пункт — рычаг от себя, нижний — на себя.
-    /// В режиме клавиатуры: стрелки вверх/вниз и Enter.
-    /// </summary>
     public class MenuLever : MonoBehaviour
     {
         const float MaxAngle = 35f;
@@ -17,7 +12,6 @@ namespace MorskoyBoy
         public Transform knob;
         public Renderer knobRenderer;
 
-        /// <summary>Рычаг принимает ввод (в меню и на паузе).</summary>
         public bool Active = true;
         public int Index { get; private set; }
         public int Count { get; private set; }
@@ -43,11 +37,10 @@ namespace MorskoyBoy
         void Awake()
         {
             Count = 3;
-            // Свой экземпляр материала: цвет рукоятки меняется на лету, а ассет материала трогать нельзя.
+            // Копия материала
             if (knobRenderer != null) knobMat = knobRenderer.material;
         }
 
-        /// <summary>Сменить число положений (страница меню) и вернуть рычаг на первый пункт.</summary>
         public void SetCount(int count)
         {
             Count = Mathf.Max(1, count);
@@ -96,7 +89,7 @@ namespace MorskoyBoy
             }
             else if (grabbedHand < 0)
             {
-                // Подсветка, когда рука рядом; захват боковой кнопкой.
+                // Подсветка
                 for (int h = 0; h < 2; h++)
                 {
                     bool rightHand = h == 1;
@@ -122,7 +115,6 @@ namespace MorskoyBoy
                 else
                 {
                     color = Held;
-                    // Угол рычага — по положению руки относительно оси.
                     Vector3 local = transform.InverseTransformPoint(input.HandWorldPos(rightHand)) - pivot.localPosition;
                     float a = Mathf.Atan2(local.z, Mathf.Max(0.05f, local.y)) * Mathf.Rad2Deg;
                     angle = Mathf.Clamp(a, -MaxAngle, MaxAngle);
@@ -135,7 +127,7 @@ namespace MorskoyBoy
                 }
             }
 
-            // Отпущенный рычаг встаёт в фиксатор выбранного пункта.
+            // Возврат рычага
             if (grabbedHand < 0) angle = Mathf.MoveTowards(angle, AngleFor(Index), 240f * udt);
             pivot.localRotation = Quaternion.Euler(angle, 0f, 0f);
             if (knobMat != null) knobMat.color = Active ? color : new Color(0.25f, 0.25f, 0.27f);

@@ -10,14 +10,6 @@ using UnityEngine.SceneManagement;
 
 namespace MorskoyBoy.EditorTools
 {
-    /// <summary>
-    /// Эффекты боя → префабы Resources/Fx (их зовёт Vfx): Explosion, Splash, MuzzleFlash, Smoke, Flash, Fire.
-    /// Текстуры — Kenney (Smoke Particles, Particle Pack, CC0): кадры взрыва, дыма, всплеска и вспышки
-    /// собираются в атласы для покадровой анимации; шейдер и готовые системы ImpactBurst, TorchFire,
-    /// SparkleBurst — из набора Particle System VFX Vol.1 (вложены в наши префабы).
-    /// Размер эффектов — 10 м (вспышка — 20 м) при масштабе 1. Картинки для проверки — Logs/FxPreview.
-    /// Меню: «Морской бой → Собрать эффекты».
-    /// </summary>
     public static class FxBuilder
     {
         const string Kenney = "Assets/ThirdParty/Kenney";
@@ -41,7 +33,7 @@ namespace MorskoyBoy.EditorTools
             if (Shader.Find("Taproot/VFX Particle") == null) return "Эффекты: нет шейдера Taproot/VFX Particle (папка " + Pack + ")";
             erosion = AssetDatabase.LoadAssetAtPath<Texture2D>(Pack + "/Textures/T_Erosion.png");
 
-            // --- атласы покадровой анимации и одиночные текстуры ---
+            // Атласы
             var explosionTex = Sheet("Explosion_Sheet", Kenney + "/SmokeParticles/Explosion", "explosion", 9, 3, 256);
             var smokeTex = Sheet("BlackSmoke_Sheet", Kenney + "/SmokeParticles/Black smoke", "blackSmoke", 25, 5, 256);
             var puffTex = Sheet("WhitePuff_Sheet", Kenney + "/SmokeParticles/White puff", "whitePuff", 25, 5, 256);
@@ -51,7 +43,7 @@ namespace MorskoyBoy.EditorTools
             var muzzleTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Kenney + "/ParticlePack/muzzle_02.png");
             var ringTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Kenney + "/ParticlePack/circle_05.png");
 
-            // --- материалы: альфа-смешение для дыма и воды, сложение для огня и искр ---
+            // Материалы
             var mExplosion = Mat("Fx_Explosion", explosionTex, false, 0f);
             var mSmoke = Mat("Fx_Smoke", smokeTex, false, 0.5f);
             var mPuff = Mat("Fx_Puff", puffTex, false, 0.35f);
@@ -72,7 +64,7 @@ namespace MorskoyBoy.EditorTools
             return report.ToString() + " → " + PrefabDir;
         }
 
-        // ---------- эффекты (масштаб 1 = 10 м) ----------
+        // Эффекты (1 = 10 м)
 
         static void Explosion(Transform root, Material fireball, Material flash, Material spark, Material smoke)
         {
@@ -126,7 +118,7 @@ namespace MorskoyBoy.EditorTools
             Burst(fire, 0f, 2); Life(fire, 0.3f, 0.4f); Size(fire, 3f, 5f); Speed(fire, 12f, 18f);
             Cone(fire, 8f, 0.5f, Vector3.zero); Sheet(fire, 3, 3); Fade(fire, Color.white, Color.white, 1f, 0f);
 
-            // Дым остаётся висеть там, где был выстрел, — корабль уходит из него.
+            // Остаточный дым
             var smoke = Sys("Smoke", root, puff);
             Burst(smoke, 0f, 6); Life(smoke, 2f, 3f); Size(smoke, 4f, 7f); Speed(smoke, 6f, 14f); RandomSpin(smoke);
             Cone(smoke, 15f, 1f, Vector3.zero); Sheet(smoke, 5, 5); Grow(smoke, 0.8f, 2f); Rise(smoke, 1f);
@@ -142,7 +134,6 @@ namespace MorskoyBoy.EditorTools
             Sphere(sm, 1.5f); Sheet(sm, 5, 5); Grow(sm, 0.6f, 1.6f); Rise(sm, 3f); Fade(sm, Color.white, Color.white, 0.75f, 0f);
         }
 
-        /// <summary>Цветная вспышка (единица — 20 м): Vfx перекрашивает все системы в цвет фазы пришельца.</summary>
         static void Flash(Transform root, Material flash, Material spark)
         {
             var fl = Sys("Flash", root, flash);
@@ -155,7 +146,6 @@ namespace MorskoyBoy.EditorTools
             Nest(root, Pack + "/Prefabs/SparkleBurst.prefab", 4f);
         }
 
-        /// <summary>Пожар на палубе (масштаб 1 ≈ 5 м огня): пламя держится на корабле, дым тянется за ним по ветру.</summary>
         static void Fire(Transform root, Material fire, Material smoke, Material spark)
         {
             var f = Sys("Flames", root, fire);
@@ -177,7 +167,7 @@ namespace MorskoyBoy.EditorTools
             Nest(root, Pack + "/Prefabs/TorchFire.prefab", 5f);
         }
 
-        // ---------- настройка систем ----------
+        // Настройки частиц
 
         static ParticleSystem Sys(string name, Transform parent, Material mat)
         {
@@ -291,7 +281,6 @@ namespace MorskoyBoy.EditorTools
             r.lengthScale = 1f;
         }
 
-        /// <summary>Готовый эффект набора внутрь нашего (вложенный префаб, масштаб под корабли).</summary>
         static void Nest(Transform root, string prefabPath, float scale)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
@@ -301,7 +290,7 @@ namespace MorskoyBoy.EditorTools
             inst.transform.localScale = Vector3.one * scale;
         }
 
-        // ---------- материалы, атласы, сохранение ----------
+        // Сохранение
 
         static Material Mat(string name, Texture2D tex, bool additive, float erosionAmount)
         {
@@ -325,10 +314,6 @@ namespace MorskoyBoy.EditorTools
             return m;
         }
 
-        /// <summary>
-        /// Атлас из отдельных кадров Kenney: кадр вписывается в клетку cell × cell по центру, слева направо, сверху вниз —
-        /// в том порядке, в каком их проигрывает покадровая анимация частиц. Исходные PNG читаются как файлы.
-        /// </summary>
         static Texture2D Sheet(string name, string folder, string prefix, int frames, int cols, int cell)
         {
             string outPath = TexDir + "/" + name + ".png";
@@ -376,7 +361,6 @@ namespace MorskoyBoy.EditorTools
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }
 
-        /// <summary>Два кадра эффекта (0,2 с и 1 с), отсимулированные на месте, на фоне неба и воды.</summary>
         static void Preview(string name, GameObject prefab)
         {
             var pru = new PreviewRenderUtility();

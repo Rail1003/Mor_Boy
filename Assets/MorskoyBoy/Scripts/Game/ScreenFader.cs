@@ -4,14 +4,12 @@ using UnityEngine.UI;
 
 namespace MorskoyBoy
 {
-    /// <summary>Затемнение перед глазами (переходы между меню, боем и кораблями) и надпись экрана поражения.</summary>
     public class ScreenFader : MonoBehaviour
     {
         [SerializeField] Image black;
         [SerializeField] Text message;
         float alpha = 1f;
 
-        // В сцене затемнение выключено, чтобы не закрывать вид из камеры; игра стартует с чёрного экрана.
         void Awake() { Apply(); }
 
         public static ScreenFader Create(Transform head)
@@ -30,7 +28,6 @@ namespace MorskoyBoy
             return fader;
         }
 
-        /// <summary>Плавно к заданной непрозрачности. Идёт по реальному времени — работает и на паузе.</summary>
         public IEnumerator Fade(float target, float seconds)
         {
             float start = alpha;

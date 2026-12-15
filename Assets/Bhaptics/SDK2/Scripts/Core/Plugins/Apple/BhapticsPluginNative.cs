@@ -5,14 +5,6 @@ using System.Runtime.InteropServices;
 
 namespace Bhaptics.SDK2
 {
-    /// <summary>
-    /// The single boundary to the native Apple Swift framework (BhapticsPlugin). On iOS/visionOS
-    /// device builds the wrappers call the statically-linked <c>__Internal</c> C exports; everywhere
-    /// else (including the Editor) they are safe no-ops returning defaults. The externs MUST stay
-    /// compiled out of non-Apple builds — an uncompiled-out <c>__Internal</c> import fails at
-    /// IL2CPP link time. Swift.Int is 64-bit on all shipped slices and marshals as <c>long</c>;
-    /// strings = LPUTF8Str, Swift.Bool = U1.
-    /// </summary>
     internal static class BhapticsPluginNative
     {
 #if (UNITY_IOS || UNITY_VISIONOS) && !UNITY_EDITOR
@@ -289,7 +281,6 @@ namespace Bhaptics.SDK2
 #endif
         }
 
-        /// <summary>CBManagerState.rawValue (0 unknown .. 5 poweredOn); 0 off-device.</summary>
         internal static int GetBluetoothState()
         {
 #if (UNITY_IOS || UNITY_VISIONOS) && !UNITY_EDITOR

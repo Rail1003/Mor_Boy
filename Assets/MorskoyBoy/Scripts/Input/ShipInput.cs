@@ -12,14 +12,6 @@ using MOZA;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Входной слой (раздел 9 GDD): контроллеры Touch Plus через Input System → нормализованные
-    /// ход, руль, направление прицела, огонь. Остальная игра не знает, с какого устройства пришёл ввод.
-    ///
-    /// Без гарнитуры включается режим проверки на клавиатуре и мыши:
-    /// W/S — телеграф, A/D — руль, мышь — прицел, ЛКМ или пробел — залп, ПКМ — осмотреться,
-    /// Esc — пауза, стрелки вверх/вниз и Enter — меню, C — центровка кресла.
-    /// </summary>
     public class ShipInput : MonoBehaviour
     {
         public static ShipInput I { get; private set; }
@@ -109,8 +101,6 @@ namespace MorskoyBoy
         {
             string p = "<XRController>{" + hand + "}/";
             var h = new Hand();
-            // Привязки и по общим «usages», и по точным именам контролов раскладки Oculus Touch в OpenXR
-            // (thumbstick, triggerPressed, gripPressed, thumbstickClicked) — что найдётся, то и сработает.
             h.stick = Act(hand + "Stick", InputActionType.Value, "Vector2", p + "{Primary2DAxis}", p + "thumbstick");
             h.stickClick = Act(hand + "StickClick", InputActionType.Button, "Button", p + "{Primary2DAxisClick}", p + "thumbstickClicked");
             h.trigger = Act(hand + "Trigger", InputActionType.Button, "Button", p + "{TriggerButton}", p + "triggerPressed", p + "{Trigger}");
@@ -132,9 +122,8 @@ namespace MorskoyBoy
             return float.IsFinite(normSquared) && normSquared > 1e-6f;
         }
 
-        // ---------- нормализованные выходы ----------
+        // Нормализация
 
-        /// <summary>Мышь используется, когда XR-сессия не активна и гарнитура не отдаёт позу.</summary>
         public bool Desktop
         {
             get
@@ -148,10 +137,8 @@ namespace MorskoyBoy
             }
         }
 
-        /// <summary>true — прицел и залп на правом контроллере (по умолчанию).</summary>
         public bool AimHandIsRight { get { return !GameSettings.LeftHanded; } }
 
-        /// <summary>Стик хода и руля: x — руль, y — телеграф.</summary>
         public Vector2 Move
         {
             get
@@ -162,7 +149,6 @@ namespace MorskoyBoy
             }
         }
 
-        /// <summary>Абсолютное положение физического руля, включая нейтраль.</summary>
         public bool TryGetMozaRudder(out float rudder)
         {
             rudder = 0f;
@@ -263,7 +249,6 @@ namespace MorskoyBoy
             return rig != null ? rig.trackingSpace.TransformPoint(local) : local;
         }
 
-        /// <summary>Луч прицеливания в мировых координатах: контроллер-указка или курсор мыши.</summary>
         public bool TryGetAimRay(out Ray ray)
         {
             ray = new Ray(Vector3.zero, Vector3.forward);
@@ -290,7 +275,6 @@ namespace MorskoyBoy
             return true;
         }
 
-        /// <summary>Ориентация головы. Позиция может временно отсутствовать при работающем вращении.</summary>
         public bool TryGetHead(out Vector3 pos, out Quaternion rot, out bool positionTracked)
         {
             XrDevice native = InputDevices.GetDeviceAtXRNode(XRNode.Head);
@@ -303,7 +287,6 @@ namespace MorskoyBoy
             var state = (InputTrackingState)hmd.trackingState.ReadValue();
             if (!Tracked(state, hmd.isTracked.isPressed, InputTrackingState.Rotation)) return false;
 
-            // Некоторые раскладки дают только deviceRotation, даже если centerEyeRotation зарегистрирован.
             rot = hmd.deviceRotation.ReadValue();
             bool devicePose = Valid(rot);
             if (!devicePose) rot = hmd.centerEyeRotation.ReadValue();

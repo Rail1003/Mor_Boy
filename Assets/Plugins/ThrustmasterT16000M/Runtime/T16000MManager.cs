@@ -8,24 +8,10 @@ using UnityEngine.InputSystem.Layouts;
 
 namespace ThrustmasterT16000M
 {
-    /// <summary>
-    /// Опрос джойстика Thrustmaster T.16000M FCS. Раскладывает его состояние
-    /// в <see cref="T16000MInput"/>.
-    ///
-    /// В Windows сначала опрашивает игровой контроллер через WinMM.
-    /// Для устройств, которые доступны только Unity, подбирает HID-оси и курок.
-    ///
-    /// DefaultExecutionOrder = -1000: менеджер должен отработать раньше всех,
-    /// кто читает T16000MInput, иначе GetButtonDown будет опаздывать на кадр.
-    /// </summary>
     [DefaultExecutionOrder(-1000)]
     [AddComponentMenu("")]
     public class T16000MManager : MonoBehaviour
     {
-        /// <summary>
-        /// Создавать менеджер автоматически при запуске сцены. Если джойстик в
-        /// проекте нужен не всегда, выключите флаг и добавьте компонент вручную.
-        /// </summary>
         public static bool AutoCreate = true;
 
         private static T16000MManager _instance;
@@ -128,9 +114,7 @@ namespace ThrustmasterT16000M
             Vector2 stick = new Vector2(_stickX.ReadValue(), _stickY.ReadValue());
             float twist = _twist != null ? _twist.ReadValue() : 0f;
 
-            // Ползунок Input System нормирует в -1..1 (середина хода = 0).
-            // У T.16000M положение «от себя» даёт минимум, поэтому переворачиваем:
-            // от себя = 1, на себя = 0.
+            // Ползунок
             float slider = _slider != null ? _slider.ReadValue() : 1f;
             float throttle = Mathf.Clamp01((1f - slider) * 0.5f);
 
@@ -151,7 +135,7 @@ namespace ThrustmasterT16000M
             T16000MInput.SetHat(hat);
         }
 
-        // ---------- поиск устройства ----------
+        // Поиск устройства
 
         private void FindDevice(InputDevice skip = null)
         {
@@ -173,10 +157,6 @@ namespace ThrustmasterT16000M
                 Bind(null);
         }
 
-        /// <summary>
-        /// Узнаём джойстик по USB VID/PID из HID-дескриптора, а если его нет
-        /// (например, устройство пришло не через HID) — по имени.
-        /// </summary>
         private static bool IsT16000M(InputDevice device)
         {
             InputDeviceDescription description = device.description;
@@ -193,7 +173,6 @@ namespace ThrustmasterT16000M
                 }
                 catch (Exception)
                 {
-                    // битый JSON — проверим по имени
                 }
             }
 
@@ -255,10 +234,6 @@ namespace ThrustmasterT16000M
             return devices.Length > 0 ? devices.ToString() : "Unity не видит HID-джойстики";
         }
 
-        /// <summary>
-        /// Мёртвая зона с перемасштабированием: за её пределами ось снова
-        /// начинается с нуля, а не прыгает сразу на величину зоны.
-        /// </summary>
         private static float ApplyDeadzone(float value, float deadzone)
         {
             float magnitude = Mathf.Abs(value);
@@ -269,7 +244,6 @@ namespace ThrustmasterT16000M
             return Mathf.Sign(value) * Mathf.Clamp01((magnitude - deadzone) / (1f - deadzone));
         }
 
-        /// <summary>Текущее устройство — для тестера (список контролов).</summary>
         internal static InputDevice CurrentDevice => _instance != null ? _instance._device : null;
     }
 }

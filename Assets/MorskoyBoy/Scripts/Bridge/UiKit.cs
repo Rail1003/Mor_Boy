@@ -3,10 +3,6 @@ using UnityEngine.UI;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Помощники для экранов мостика: мировые Canvas со шрифтом игры — IBM Plex Mono (OFL, Resources/Fonts):
-    /// моноширинный, как на экранах корабельных пультов, с кириллицей. Нет файла — встроенный шрифт.
-    /// </summary>
     public static class UiKit
     {
         public const float PixelsPerMeter = 1000f;
@@ -27,7 +23,6 @@ namespace MorskoyBoy
             }
         }
 
-        /// <summary>Полужирное начертание того же шрифта — для заголовков.</summary>
         public static Font BoldFont
         {
             get
@@ -43,7 +38,6 @@ namespace MorskoyBoy
             return t;
         }
 
-        /// <summary>Картинка с текстурой (шкалы, помехи, развёртка); цвет — множитель.</summary>
         public static RawImage MakeRaw(Transform parent, string name, Vector2 pos, Vector2 size, Texture tex, Color color)
         {
             var go = new GameObject(name, typeof(RectTransform));
@@ -57,7 +51,6 @@ namespace MorskoyBoy
             return img;
         }
 
-        /// <summary>Мировой холст заданного размера в метрах. Лицевая сторона смотрит на −Z своего трансформа.</summary>
         public static RectTransform MakeCanvas(string name, Transform parent, Vector3 localPos, Quaternion localRot, float widthM, float heightM, Color background)
         {
             var go = new GameObject(name, typeof(RectTransform));
@@ -112,7 +105,6 @@ namespace MorskoyBoy
         }
     }
 
-    /// <summary>Полоска: заполнение слева направо (прочность) или от середины в обе стороны (руль, pitch, roll).</summary>
     [System.Serializable]
     public class UiBar
     {
@@ -133,14 +125,12 @@ namespace MorskoyBoy
 
         public Color FillColor { set { fill.color = value; } }
 
-        /// <summary>0..1, слева направо.</summary>
         public void Set01(float value)
         {
             fill.rectTransform.anchoredPosition = new Vector2(center.x - size.x * 0.5f, center.y);
             fill.rectTransform.sizeDelta = new Vector2(size.x * Mathf.Clamp01(value), size.y);
         }
 
-        /// <summary>−1..1, от середины.</summary>
         public void SetCentered(float value)
         {
             value = Mathf.Clamp(value, -1f, 1f);

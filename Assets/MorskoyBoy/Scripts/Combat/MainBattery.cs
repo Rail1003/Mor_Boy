@@ -3,11 +3,6 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Главный калибр: несколько башен наводятся в одну точку; залп — когда башни навелись;
-    /// затем перезарядка, которая задаёт ритм боя (раздел 3 GDD).
-    /// Если у корабля есть ракетные установки, с каждым missileEvery-м залпом в ту же точку уходят и ракеты.
-    /// </summary>
     public class MainBattery : MonoBehaviour
     {
         public float reload = 5f;
@@ -35,13 +30,8 @@ namespace MorskoyBoy
         public int TurretCount { get { return turrets != null ? turrets.Length : 0; } }
         public bool Ready { get { return ReloadLeft <= 0f; } }
         public bool HasMissiles { get { return launchers != null && launchers.Length > 0; } }
-        /// <summary>Сколько обычных залпов осталось до ракетного: 0 — ракеты уйдут со следующим.</summary>
         public int SalvosToMissiles { get { return HasMissiles ? missileEvery - 1 - salvos % missileEvery : -1; } }
 
-        /// <summary>
-        /// Множитель урона снаряда, чтобы залп весил примерно как у корабля с 9 стволами:
-        /// у линкора с 16 башнями снаряды слабее, у эсминца с одной пушкой — сильнее.
-        /// </summary>
         public float FirepowerScale
         {
             get
@@ -84,10 +74,6 @@ namespace MorskoyBoy
             AlignedCount = aligned;
         }
 
-        /// <summary>
-        /// Залп из всех наведённых башен. false — не готовы или ни одна башня не навелась.
-        /// descentDeg &gt; 0 — навесом, с таким углом падения (враги бьют так по отмеченной зоне).
-        /// </summary>
         public bool Fire(float descentDeg = 0f)
         {
             if (!Ready || !HasAim || AlignedCount == 0 || ship == null || !ship.IsAlive) return false;
@@ -116,7 +102,6 @@ namespace MorskoyBoy
             Sfx.PlayAt(Sfx.Boom, ship.transform.position + Vector3.up * 10f, ship.isPlayer ? 1f : 0.8f);
             ReloadLeft = reload;
 
-            // Событие «Залп главного калибра»: направление выстрела в осях корабля.
             if (ship.isPlayer)
                 GameEvents.Raise(MotionEventType.Salvo, ship.transform.InverseTransformDirection(sumDir), fired / (float)turrets.Length);
 
@@ -125,7 +110,6 @@ namespace MorskoyBoy
             return true;
         }
 
-        /// <summary>Ракетный залп: установки срабатывают по очереди, ракеты идут в точку прицеливания.</summary>
         IEnumerator LaunchMissiles(Vector3 target)
         {
             for (int i = 0; i < launchers.Length; i++)

@@ -2,11 +2,6 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Текстуры экранов рубки, нарисованные кодом: шкала радара, развёртка с послесвечением, точка отметки,
-    /// циферблат датчика прочности, шум помех, строки развёртки и затемнение краёв экрана (как у ЭЛТ).
-    /// Рисуются один раз при сборке мостика; сборщик сцены сохраняет их ассетами.
-    /// </summary>
     public static class ScreenArt
     {
         public static readonly Color Phosphor = new Color(0.35f, 1f, 0.5f);
@@ -21,13 +16,8 @@ namespace MorskoyBoy
             return t;
         }
 
-        /// <summary>Сглаженная полоса: 1 на линии, 0 дальше полуширины w (в пикселях).</summary>
         static float Line(float dist, float w) { return Mathf.Clamp01(w + 0.5f - Mathf.Abs(dist)); }
 
-        /// <summary>
-        /// Шкала кругового обзора (вверх — нос): тёмно-зелёный экран, три кольца дальности, перекрестие,
-        /// риски пеленга через 5°/10°/30° и курсовая черта.
-        /// </summary>
         public static Texture2D RadarScope(int size)
         {
             var t = New("RadarScope", size, size, TextureWrapMode.Clamp);
@@ -39,19 +29,19 @@ namespace MorskoyBoy
                     float dx = x - c, dy = y - c, r = Mathf.Sqrt(dx * dx + dy * dy);
                     if (r > R + 1.5f) { px[y * size + x] = Color.clear; continue; }
                     float edge = Mathf.Clamp01(R + 1.5f - r);
-                    // Экран: тёмный, к центру чуть светлее — засветка люминофора.
+                    // Фон экрана
                     float glow = 0.05f + 0.06f * (1f - r / R);
                     float a = 0f;
                     for (int k = 1; k <= 3; k++) a = Mathf.Max(a, Line(r - R * k / 3f, 0.7f) * (k == 3 ? 0.9f : 0.45f));
                     a = Mathf.Max(a, Line(dx, 0.4f) * 0.2f);
                     a = Mathf.Max(a, Line(dy, 0.4f) * 0.2f);
-                    // Риски пеленга по внешнему краю.
+                    // Шкала пеленга
                     float ang = Mathf.Atan2(dx, dy) * Mathf.Rad2Deg;
                     if (ang < 0f) ang += 360f;
                     float near5 = Mathf.Round(ang / 5f) * 5f;
                     float len = Mathf.Approximately(near5 % 30f, 0f) ? 0.09f : (Mathf.Approximately(near5 % 10f, 0f) ? 0.055f : 0.03f);
                     if (r > R * (1f - len)) a = Mathf.Max(a, Line((ang - near5) * Mathf.Deg2Rad * r, 0.6f) * 0.8f);
-                    // Курсовая черта — от центра к носу.
+                    // Курсовая черта
                     if (dy > 0f) a = Mathf.Max(a, Line(dx, 0.6f) * 0.55f);
                     Color col = Phosphor * (glow + a);
                     col.a = edge;
@@ -62,7 +52,6 @@ namespace MorskoyBoy
             return t;
         }
 
-        /// <summary>Луч развёртки: яркая передняя кромка вверх и затухающий след на 70° против часовой стрелки.</summary>
         public static Texture2D RadarSweep(int size)
         {
             var t = New("RadarSweep", size, size, TextureWrapMode.Clamp);
@@ -73,7 +62,6 @@ namespace MorskoyBoy
                 {
                     float dx = x - c, dy = y - c, r = Mathf.Sqrt(dx * dx + dy * dy);
                     if (r > R) { px[y * size + x] = Color.clear; continue; }
-                    // Сколько градусов позади кромки (развёртка идёт по часовой стрелке).
                     float behind = -Mathf.Atan2(dx, dy) * Mathf.Rad2Deg;
                     if (behind < 0f) behind += 360f;
                     float a = behind < 70f ? Mathf.Pow(1f - behind / 70f, 2.2f) * 0.5f : 0f;
@@ -87,7 +75,6 @@ namespace MorskoyBoy
             return t;
         }
 
-        /// <summary>Мягкая круглая отметка (цели, помехи от волн).</summary>
         public static Texture2D Dot(int size)
         {
             var t = New("Dot", size, size, TextureWrapMode.Clamp);
@@ -105,7 +92,6 @@ namespace MorskoyBoy
             return t;
         }
 
-        /// <summary>Кольцо толщиной thickness пикселей по краю текстуры (зоны поражения и ударная волна на РЛС).</summary>
         public static Texture2D Ring(int size, float thickness)
         {
             var t = New("Ring", size, size, TextureWrapMode.Clamp);
@@ -122,10 +108,6 @@ namespace MorskoyBoy
             return t;
         }
 
-        /// <summary>
-        /// Циферблат прочности: дуга 240° (0% слева внизу, 100% справа внизу), цветная полоса по зонам —
-        /// красная до 35%, жёлтая до 60%, зелёная выше; риски через 5% и 10%, внешнее кольцо.
-        /// </summary>
         public static Texture2D GaugeDial(int size)
         {
             var t = New("GaugeDial", size, size, TextureWrapMode.Clamp);
@@ -162,7 +144,6 @@ namespace MorskoyBoy
             return t;
         }
 
-        /// <summary>Шум помех: серый «снег», повторяется — сдвиг uvRect каждый кадр даёт живую рябь.</summary>
         public static Texture2D Noise(int size)
         {
             var t = New("Noise", size, size, TextureWrapMode.Repeat);
@@ -179,7 +160,6 @@ namespace MorskoyBoy
             return t;
         }
 
-        /// <summary>Строки развёртки ЭЛТ: 4 пикселя по высоте, тёмная строка через светлую; повторяется.</summary>
         public static Texture2D Scanlines()
         {
             var t = New("Scanlines", 1, 4, TextureWrapMode.Repeat);
@@ -188,7 +168,6 @@ namespace MorskoyBoy
             return t;
         }
 
-        /// <summary>Затемнение к краям экрана — выпуклое стекло кинескопа.</summary>
         public static Texture2D Vignette(int size)
         {
             var t = New("Vignette", size, size, TextureWrapMode.Clamp);
@@ -198,7 +177,7 @@ namespace MorskoyBoy
                 for (int x = 0; x < size; x++)
                 {
                     float dx = Mathf.Abs(x - c) / c, dy = Mathf.Abs(y - c) / c;
-                    float d = Mathf.Pow(Mathf.Pow(dx, 4f) + Mathf.Pow(dy, 4f), 0.25f);   // скруглённый прямоугольник
+                    float d = Mathf.Pow(Mathf.Pow(dx, 4f) + Mathf.Pow(dy, 4f), 0.25f);   // Скругление
                     px[y * size + x] = new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 0.75f, (d - 0.7f) / 0.3f));
                 }
             t.SetPixels(px);

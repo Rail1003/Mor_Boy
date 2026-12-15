@@ -9,38 +9,23 @@ using UnityEngine.SceneManagement;
 
 namespace MorskoyBoy.EditorTools
 {
-    /// <summary>
-    /// Корабли флота из скачанных моделей (Models/Fleet — авторы в CREDITS.md, Simple Warships, Admiral Gorshkov) →
-    /// готовые к бою префабы Resources/Ships/&lt;id&gt; с той же разметкой, что у Richelieu:
-    /// BridgeAnchor, AimPoint, BridgeShell, башни Turret* с Barrels/Muzzle и коллайдеры.
-    ///
-    /// Модели скачаны в разном виде, поэтому сборка такая:
-    ///  • ориентация: нос к +Z, верх к +Y (если модель лежит на боку, вверх ногами или кормой вперёд — разворот);
-    ///  • масштаб по реальной длине корабля, днище — на глубину осадки (у модели, срезанной по ватерлинии, — у воды);
-    ///  • орудия: если в модели есть отдельные объекты орудий — они становятся поворотными башнями;
-    ///    если модель цельная — на палубе ставится точка орудия (в бою стреляет, но ствол не поворачивается);
-    ///  • мостик и палуба ищутся по карте высот модели; точку мостика можно задать вручную (Def.bridge).
-    /// Для проверки рисуются картинки (сбоку, сверху, вид из кресла) в Logs/FleetPreview.
-    /// Меню: «Морской бой → Собрать корабли флота».
-    /// </summary>
     public static class FleetBuilder
     {
         const string FleetDir = "Assets/MorskoyBoy/Models/Fleet";
         const string PrefabDir = "Assets/MorskoyBoy/Resources/Ships";
-        const string GeneratedDir = FleetDir + "/Generated";   // меши, разрезанные под мостик
-        const string PreviewDir = "Logs/FleetPreview";   // вне Assets: картинки для проверки в проект не импортируются
+        const string GeneratedDir = FleetDir + "/Generated";   // Разрезанные меши
+        const string PreviewDir = "Logs/FleetPreview";   // Превью
 
-        // Объём рубки относительно пола мостика — как в Bridge.cs (7 × 3 × 6 м).
+        // Габариты рубки
         static readonly Vector3 RoomMin = new Vector3(-3.7f, -0.3f, -3.0f);
         static readonly Vector3 RoomMax = new Vector3(3.7f, 3.3f, 3.5f);
 
-        /// <summary>Орудие: детали модели (поворачиваются) или точка на палубе.</summary>
         class Gun
         {
-            public string[] parts;     // объекты модели — установка целиком (или корпус башни)
-            public string[] barrels;   // объекты модели — стволы, качаются по углу возвышения
-            public float at = -1f;     // точка на палубе: доля длины от кормы (0) к носу (1)
-            public bool aft;           // сектор обстрела — к корме
+            public string[] parts;     // Установка
+            public string[] barrels;   // Стволы
+            public float at = -1f;     // Позиция на палубе
+            public bool aft;           // Кормовой сектор
         }
 
         static Gun Parts(string part, string barrels = null)
@@ -54,13 +39,13 @@ namespace MorskoyBoy.EditorTools
         {
             public string id, source;
             public float length, draft;          // м, по реальному кораблю
-            public string texture;               // одна текстура на всю модель (OBJ без материалов)
-            public string texturePrefix;         // текстуры по имени материала: prefix + имя + _BaseColor/_Normal.png
+            public string texture;               // Общая текстура
+            public string texturePrefix;         // По материалам
             public Gun[] guns = new Gun[0];
-            public bool keepTurrets;             // Simple Warships: башни со стволами уже есть в модели
+            public bool keepTurrets;             // Simple Warships
             public bool autoOrient = true;
-            public Vector3? bridge;              // точка мостика вручную (проверено по картинкам); высота — не ниже крыши под рубкой
-            public string[] missiles;            // объекты модели — ракетные установки (пуск с переднего конца)
+            public Vector3? bridge;              // Ручная привязка
+            public string[] missiles;            // Ракетные установки
         }
 
         static readonly Def[] Ships =
@@ -72,8 +57,6 @@ namespace MorskoyBoy.EditorTools
                 guns = new[] { Parts("AK726_turret", "AK726_cannons"), Parts("AK230_left_turret", "AK230_left_cannons"),
                                Parts("AK230_left_turret.001", "AK230_left_cannons.001") }, bridge = new Vector3(0f, 7.2f, 5.9f),
                 missiles = new[] { "P15_front_left", "P15_front_right", "P15_back_left", "P15_back_right" } },
-            // glTF-вариант загрузки Sketchfab. Mk 45 вклеена в корпус, а Mk 38 и CIWS — по нескольку установок
-            // в одном меше, поэтому орудия — точки на палубе.
             new Def { id = "ArleighBurke", source = FleetDir + "/ArleighBurke/scene.gltf", length = 154f, draft = 9.3f,
                 guns = new[] { Deck(0.8f), Deck(0.27f, true) }, bridge = new Vector3(0f, 16.6f, 22.6f) },
             new Def { id = "Kirov", source = FleetDir + "/Kirov/Kirov.glb", length = 252f, draft = 9.1f,
@@ -111,7 +94,7 @@ namespace MorskoyBoy.EditorTools
             return report.ToString();
         }
 
-        // ---------- один корабль ----------
+        // Сборка корабля
 
         static string BuildShip(Def def)
         {
@@ -133,7 +116,6 @@ namespace MorskoyBoy.EditorTools
                     model = Object.Instantiate(src);
                     SceneManager.MoveGameObjectToScene(model, scene);
                 }
-                // Детали модели переезжают в башни — связь с исходным префабом здесь только мешает.
                 if (PrefabUtility.IsPartOfPrefabInstance(model))
                     PrefabUtility.UnpackPrefabInstance(model, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
                 model.name = "Model";
@@ -155,10 +137,7 @@ namespace MorskoyBoy.EditorTools
                 int made = def.keepTurrets ? KeepTurrets(model.transform, log) : MakeGuns(def, root.transform, model.transform, hm, b.size.z, log);
                 log.Append(" башен=").Append(made);
 
-                // Рубка игрока стоит на крыше надстройки, а не внутри неё: изнутри модели видны обрезки её стен,
-                // а рубка, утопленная в надстройку, сидит слишком низко.
-                // Мостик ищется по надстройкам без башен: возвышенная башня — не передняя стенка рубки
-                // и не крыша для неё (у линкора рубка иначе встаёт прямо на башню).
+                // Мостик игрока
                 var roofs = new HeightMap(model.transform, b, true);
                 Vector3 floor = def.bridge ?? FindBridge(roofs, b.size.z, deck);
                 float raised = roofs.RoofUnder(floor, RoomMin, RoomMax) + 0.1f - floor.y;
@@ -174,7 +153,7 @@ namespace MorskoyBoy.EditorTools
                 int launchers = MakeLaunchers(def, root.transform, model.transform, log);
                 if (launchers > 0) log.Append(" ракетных установок=").Append(launchers);
 
-                // Коллайдеры: корпус и надстройка коробками (у Simple Warships свои).
+                // Коллайдеры
                 if (model.GetComponentInChildren<Collider>(true) == null) AddColliders(root.transform, hm, b, deck);
 
                 string path = PrefabDir + "/" + def.id + ".prefab";
@@ -186,12 +165,12 @@ namespace MorskoyBoy.EditorTools
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }
 
-        // ---------- импорт и материалы ----------
+        // Импорт материалов
 
         static void SetupImport(Def def)
         {
             var importer = AssetImporter.GetAtPath(def.source) as ModelImporter;
-            if (importer == null) return;   // префаб Simple Warships или glTF (свой импортёр)
+            if (importer == null) return;
             importer.importAnimation = false;
             importer.importCameras = false;
             importer.importLights = false;
@@ -242,9 +221,8 @@ namespace MorskoyBoy.EditorTools
             return m;
         }
 
-        // ---------- ориентация, масштаб, вода ----------
+        // Ориентация модели
 
-        /// <summary>Нос к +Z, верх к +Y. Корабль длиннее, чем высок, а высок — чем широк; корма шире носа.</summary>
         static void Orient(Transform model, StringBuilder log)
         {
             Bounds b = PointBounds(Points(model));
@@ -260,7 +238,7 @@ namespace MorskoyBoy.EditorTools
                 b = PointBounds(Points(model));
             }
 
-            // Самый широкий срез — борт у палубы — в нижней половине; наверху только мачты.
+            // Ширина корпуса
             var pts = Points(model);
             const int bins = 24;
             var width = new float[bins];
@@ -279,7 +257,7 @@ namespace MorskoyBoy.EditorTools
                 b = PointBounds(pts);
             }
 
-            // Нос острее кормы: сравниваем ширину корпуса у концов.
+            // Поиск носа
             float front = 0f, back = 0f, edge = b.size.z * 0.12f, hullTop = b.min.y + b.size.y * 0.4f;
             foreach (var p in pts)
             {
@@ -295,10 +273,6 @@ namespace MorskoyBoy.EditorTools
             }
         }
 
-        /// <summary>
-        /// Ставит модель на воду: центр по X/Z в нуле, днище — на глубине осадки. Если днище плоское
-        /// во всю длину и ширину, модель срезана по ватерлинии — тогда ставим её у самой воды.
-        /// </summary>
         static bool PlaceOnWater(Transform model, Def def, StringBuilder log)
         {
             var pts = Points(model);
@@ -317,7 +291,7 @@ namespace MorskoyBoy.EditorTools
             return cut;
         }
 
-        // ---------- орудия ----------
+        // Орудия
 
         static int MakeGuns(Def def, Transform root, Transform model, HeightMap hm, float length, StringBuilder log)
         {
@@ -330,14 +304,12 @@ namespace MorskoyBoy.EditorTools
             return n;
         }
 
-        /// <summary>Орудие из объектов модели: ось поворота — под центром установки, цапфы — у казны стволов.</summary>
         static bool GunFromParts(string name, Gun gun, Transform root, Transform model, StringBuilder log)
         {
             var house = FindAll(model, gun.parts, log);
             var barrels = FindAll(model, gun.barrels, log);
             if (house.Count == 0) return false;
 
-            // Стволы бывают дочерними объектами установки: в её габарит их не берём, иначе ось уедет вперёд.
             Bounds hb = PartBounds(house, barrels);
             bool aft = gun.aft || hb.center.z < 0f;
             float s = aft ? -1f : 1f;
@@ -356,10 +328,6 @@ namespace MorskoyBoy.EditorTools
             return true;
         }
 
-        /// <summary>
-        /// Точка орудия на палубе цельной модели: стреляет, но ствол не поворачивается. Высота — по палубе
-        /// рядом (самая низкая точка в ±4 м), иначе точка всплывёт на крышу самой установки.
-        /// </summary>
         static bool GunOnDeck(string name, Gun gun, Transform root, HeightMap hm, float length)
         {
             float z = (gun.at - 0.5f) * length;
@@ -376,10 +344,6 @@ namespace MorskoyBoy.EditorTools
             return true;
         }
 
-        /// <summary>
-        /// Ракетные установки: точка пуска Missile* у переднего конца каждой установки, ракета уходит вперёд
-        /// и чуть вверх. Сами установки остаются в модели — неподвижные, как и на настоящем корабле.
-        /// </summary>
         static int MakeLaunchers(Def def, Transform root, Transform model, StringBuilder log)
         {
             if (def.missiles == null) return 0;
@@ -394,7 +358,6 @@ namespace MorskoyBoy.EditorTools
             return n;
         }
 
-        /// <summary>Simple Warships: «X Turret» с «X Cannons» внутри → Turret*/Barrels/Muzzle.</summary>
         static int KeepTurrets(Transform model, StringBuilder log)
         {
             int n = 0;
@@ -425,13 +388,8 @@ namespace MorskoyBoy.EditorTools
             return n;
         }
 
-        // ---------- мостик и коллайдеры ----------
+        // Мостик и коллайдеры
 
-        /// <summary>
-        /// Пол мостика: передняя надстройка — первый от носа участок, поднятый над палубой выше 5 м на 15 м длины
-        /// (короче — это башня или рубка на баке); пол — на 3,6 м ниже её крыши, а комната стоит так,
-        /// чтобы окна были у передней стенки на уровне глаз.
-        /// </summary>
         static Vector3 FindBridge(HeightMap hm, float length, float deck)
         {
             const float step = 0.5f;
@@ -466,15 +424,8 @@ namespace MorskoyBoy.EditorTools
             return true;
         }
 
-        /// <summary>
-        /// Геометрия корабля внутри рубки и в 2 м перед её окнами переезжает в BridgeShell — у корабля игрока
-        /// он скрыт, и стены модели не загораживают вид из окон (у многих моделей стены видны и изнутри).
-        /// Меши режутся по треугольникам: копия без них остаётся на месте, копия только с ними — в BridgeShell.
-        /// Башни не режутся никогда: они поворачиваются и должны оставаться целыми.
-        /// </summary>
         static int CutBridgeShell(Transform model, Transform shell, Vector3 floor, string meshDir)
         {
-            // Снизу — от самого пола: крыша, на которой стоит рубка, остаётся целой.
             var room = new Bounds();
             room.SetMinMax(floor + new Vector3(RoomMin.x - 0.3f, 0.05f, RoomMin.z - 0.3f), floor + RoomMax + new Vector3(0.3f, 0.3f, 2f));
             AssetDatabase.DeleteAsset(meshDir);
@@ -535,7 +486,6 @@ namespace MorskoyBoy.EditorTools
             return mesh;
         }
 
-        /// <summary>Пересекает ли треугольник коробку (теорема о разделяющей оси, Akenine-Möller).</summary>
         static bool TriBox(Vector3 a, Vector3 b, Vector3 c, Bounds box)
         {
             Vector3 h = box.extents;
@@ -586,7 +536,7 @@ namespace MorskoyBoy.EditorTools
                 new Vector3(b.size.x * 0.55f, top - deck, zMax - zMin));
         }
 
-        // ---------- картинки для проверки ----------
+        // Превью
 
         static void RenderPreviews(string id, GameObject prefab)
         {
@@ -609,7 +559,6 @@ namespace MorskoyBoy.EditorTools
                 Bounds b = WorldBounds(ship);
                 float length = b.size.z;
 
-                // Вода непрозрачная: поверхность до горизонта и толща под ней — сбоку видно, где ватерлиния.
                 var waterMat = Vfx.UnlitInstance(new Color(0.1f, 0.24f, 0.36f, 1f));
                 temp.Add(waterMat);
                 var water = Vfx.Prim(PrimitiveType.Quad, "Water", null, Vector3.zero, Vector3.one * length * 6f, waterMat);
@@ -617,8 +566,6 @@ namespace MorskoyBoy.EditorTools
                 pru.AddSingleGO(water);
                 pru.AddSingleGO(Vfx.Prim(PrimitiveType.Cube, "WaterBody", null, new Vector3(0f, -30.05f, 0f), new Vector3(length * 1.2f, 60f, length * 3f), waterMat));
 
-                // Дульные срезы — красные шары, точки пуска ракет — синие, рамка мостика — жёлтая,
-                // внутри интерьер мостика игрока.
                 var red = Vfx.UnlitInstance(new Color(1f, 0.15f, 0.1f, 1f));
                 var blue = Vfx.UnlitInstance(new Color(0.2f, 0.5f, 1f, 1f));
                 var yellow = Vfx.UnlitInstance(new Color(1f, 0.85f, 0.1f, 1f));
@@ -644,7 +591,7 @@ namespace MorskoyBoy.EditorTools
                 Vector3 far = b.center + new Vector3(length * 0.75f, length * 0.35f, length * 0.6f);
                 Shot(pru, PreviewDir + "/" + id + "_view.png", 1280, 720, far, Quaternion.LookRotation(b.center - far), false, 35f);
 
-                // Вид из кресла — как у корабля игрока: BridgeShell скрыт.
+                // Вид из кресла
                 ship.transform.Find("BridgeShell").gameObject.SetActive(false);
                 frame.SetActive(false);
                 Shot(pru, PreviewDir + "/" + id + "_bridge.png", 1280, 720, anchor.position + Vector3.up * 1.5f, Quaternion.Euler(8f, 0f, 0f), false, 75f);
@@ -685,9 +632,8 @@ namespace MorskoyBoy.EditorTools
             return go;
         }
 
-        // ---------- геометрия ----------
+        // Геометрия
 
-        /// <summary>Вершины всех мешей в мировых осях (не больше maxPerMesh с каждого меша).</summary>
         static List<Vector3> Points(Transform t, int maxPerMesh = 6000)
         {
             var list = new List<Vector3>();
@@ -717,7 +663,6 @@ namespace MorskoyBoy.EditorTools
             return b;
         }
 
-        /// <summary>Габарит объектов вместе с дочерними, кроме поддеревьев из exclude.</summary>
         static Bounds PartBounds(List<Transform> ts, List<Transform> exclude)
         {
             bool any = false;
@@ -772,7 +717,6 @@ namespace MorskoyBoy.EditorTools
             c.size = size;
         }
 
-        /// <summary>Карта высот корабля сверху: верхняя точка геометрии в каждой клетке 0,5 × 0,5 м.</summary>
         class HeightMap
         {
             const float Cell = 0.5f;
@@ -780,7 +724,6 @@ namespace MorskoyBoy.EditorTools
             readonly int nx, nz;
             readonly float[] top;
 
-            /// <param name="withoutTurrets">Не учитывать башни Turret* (для поиска мостика по надстройкам).</param>
             public HeightMap(Transform model, Bounds b, bool withoutTurrets = false)
             {
                 x0 = b.min.x; z0 = b.min.z;
@@ -802,7 +745,6 @@ namespace MorskoyBoy.EditorTools
                 }
             }
 
-            // Треугольник засеивается точками с шагом меньше клетки: большие наклонные грани не завышают высоту.
             void Triangle(Vector3 a, Vector3 b, Vector3 c)
             {
                 float e = Mathf.Max(Flat(a, b), Mathf.Max(Flat(b, c), Flat(c, a)));
@@ -829,7 +771,6 @@ namespace MorskoyBoy.EditorTools
                 return top[iz * nx + ix];
             }
 
-            /// <summary>Высота по диаметральной плоскости: медиана по полосе ±1,5 м — тонкие мачты и антенны не в счёт.</summary>
             public float Center(float z)
             {
                 var hs = new List<float>(7);
@@ -843,10 +784,6 @@ namespace MorskoyBoy.EditorTools
                 return hs[hs.Count / 2];
             }
 
-            /// <summary>
-            /// Крыша под рубкой: высота, которую перекрывает три четверти площади рубки. Тонкие мачты и антенны
-            /// занимают малую долю площади и не поднимают рубку на свою верхушку.
-            /// </summary>
             public float RoofUnder(Vector3 floor, Vector3 roomMin, Vector3 roomMax)
             {
                 var hs = new List<float>();
@@ -861,7 +798,6 @@ namespace MorskoyBoy.EditorTools
                 return hs[hs.Count * 3 / 4];
             }
 
-            /// <summary>Высота открытой палубы: нижняя треть высот по длине (надстройки выше).</summary>
             public float DeckHeight()
             {
                 var hs = new List<float>();

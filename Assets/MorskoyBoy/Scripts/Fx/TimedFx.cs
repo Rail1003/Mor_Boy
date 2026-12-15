@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>Простой эффект-заглушка: примитив, который растёт, гаснет и удаляется.</summary>
     public class TimedFx : MonoBehaviour
     {
         float life;
@@ -35,7 +34,6 @@ namespace MorskoyBoy
         void OnDestroy() { if (mat != null) Destroy(mat); }
     }
 
-    /// <summary>Заглушка пожара, пока не собраны эффекты: клубы дыма из примитивов.</summary>
     public class SmokeTrail : MonoBehaviour
     {
         float timer;

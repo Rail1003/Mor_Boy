@@ -3,14 +3,8 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Материалы и эффекты. Взрывы, всплески, дульное пламя, вспышки и пожары — системы частиц из Resources/Fx
-    /// («Морской бой → Собрать эффекты», текстуры Kenney и набор Particle System VFX); если их нет —
-    /// заглушки из примитивов.
-    /// </summary>
     public static class Vfx
     {
-        // CreatePrimitive в сборке требует, чтобы эти типы не вырезал стриппинг кода, — держим ссылки на них.
         static readonly System.Type[] KeepForPrimitives =
         {
             typeof(MeshFilter), typeof(MeshRenderer), typeof(BoxCollider), typeof(SphereCollider),
@@ -36,7 +30,6 @@ namespace MorskoyBoy
             return p;
         }
 
-        /// <summary>Разовый эффект из Resources/Fx: размер — масштабом, цвет — перекраской всех систем; удаляется сам.</summary>
         static bool SpawnFx(string name, Vector3 pos, Quaternion rot, float scale, Color? tint)
         {
             var prefab = FxPrefab(name);
@@ -54,10 +47,6 @@ namespace MorskoyBoy
             return true;
         }
 
-        /// <summary>
-        /// Цвет материала: у частичного шейдера (Taproot/VFX Particle) это _TintColor с учётом его усиления,
-        /// у остальных — обычный цвет.
-        /// </summary>
         public static void SetTint(Material m, Color c)
         {
             if (m.HasProperty("_TintColor"))
@@ -68,7 +57,6 @@ namespace MorskoyBoy
             else m.color = c;
         }
 
-        /// <summary>Пожар на палубе: пламя и чёрный дым, горит, пока жив объект-родитель.</summary>
         public static GameObject AttachFire(Transform parent, Vector3 localPos, float scale)
         {
             var prefab = FxPrefab("Fire");
@@ -92,7 +80,6 @@ namespace MorskoyBoy
         static void Ensure()
         {
             if (baseLit != null) return;
-            // Материал примитива по умолчанию есть в любом рендер-пайплайне (Built-in, URP).
             var tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
             baseLit = new Material(tmp.GetComponent<Renderer>().sharedMaterial);
             Object.DestroyImmediate(tmp);
@@ -103,7 +90,6 @@ namespace MorskoyBoy
             baseUnlit = s != null ? new Material(s) : new Material(baseLit);
         }
 
-        /// <summary>Освещаемый металл: латунь, сталь, окрашенные панели.</summary>
         public static Material Lit(Color color, float smoothness, float metallic)
         {
             var m = Lit(color, smoothness);
@@ -111,7 +97,6 @@ namespace MorskoyBoy
             return m;
         }
 
-        /// <summary>Освещаемый матовый/глянцевый материал.</summary>
         public static Material Lit(Color color, float smoothness)
         {
             Ensure();
@@ -122,7 +107,6 @@ namespace MorskoyBoy
             return m;
         }
 
-        /// <summary>Неосвещаемый материал (свечение, лучи, прицел). Общий на цвет — не менять его цвет на лету.</summary>
         public static Material Unlit(Color color)
         {
             Ensure();
@@ -136,7 +120,6 @@ namespace MorskoyBoy
             return m;
         }
 
-        /// <summary>Отдельный экземпляр неосвещаемого материала, цвет которого можно менять.</summary>
         public static Material UnlitInstance(Color color)
         {
             Ensure();
@@ -145,10 +128,6 @@ namespace MorskoyBoy
             return m;
         }
 
-        /// <summary>
-        /// Копия модели. При сборке сцены в редакторе — экземпляр префаба: правки префаба модели
-        /// доходят до кораблей в сцене.
-        /// </summary>
         public static GameObject InstantiateModel(GameObject model, Transform parent)
         {
 #if UNITY_EDITOR
@@ -171,17 +150,13 @@ namespace MorskoyBoy
                 if (c != null)
                 {
                     c.enabled = false;
-                    // Превью сцены в редакторе строится вне Play, там Destroy недоступен.
+                    // Превью
                     if (Application.isPlaying) Object.Destroy(c); else Object.DestroyImmediate(c);
                 }
             }
             return go;
         }
 
-        /// <summary>
-        /// Эллипсоид, построенный кодом, с коллайдером по тому же мешу: форма попаданий точно совпадает
-        /// с тем, что видно (SphereCollider на сплюснутой сфере был бы огромным шаром).
-        /// </summary>
         public static GameObject Ellipsoid(string name, Transform parent, Vector3 localPos, Vector3 radii, Material mat, bool withCollider)
         {
             const int rings = 12, segments = 24;
@@ -238,9 +213,8 @@ namespace MorskoyBoy
             go.AddComponent<TimedFx>().Init(s0, s1, c0, c1, life, vel);
         }
 
-        // Эффекты из Resources/Fx собраны под размер 10 м (вспышка — 20 м); size переводится в масштаб.
+        // Эффекты
 
-        /// <summary>Всплеск от промаха.</summary>
         public static void Splash(Vector3 pos, float size)
         {
             pos.y = 0f;
@@ -249,7 +223,6 @@ namespace MorskoyBoy
                 new Color(0.9f, 0.95f, 1f, 0.9f), new Color(0.9f, 0.95f, 1f, 0f), 1.6f, Vector3.zero);
         }
 
-        /// <summary>Вспышка попадания или взрыв.</summary>
         public static void Explosion(Vector3 pos, float size)
         {
             if (SpawnFx("Explosion", pos, Quaternion.identity, size / 10f, null)) return;
@@ -259,7 +232,6 @@ namespace MorskoyBoy
                 new Color(0.12f, 0.12f, 0.12f, 0.8f), new Color(0.2f, 0.2f, 0.2f, 0f), 2.2f, Vector3.up * size * 0.25f);
         }
 
-        /// <summary>Дульное пламя и дым.</summary>
         public static void MuzzleFlash(Vector3 pos, Vector3 dir)
         {
             if (SpawnFx("MuzzleFlash", pos, Quaternion.LookRotation(dir), 1f, null)) return;
@@ -269,7 +241,6 @@ namespace MorskoyBoy
                 new Color(0.6f, 0.6f, 0.6f, 0.7f), new Color(0.6f, 0.6f, 0.6f, 0f), 2.5f, dir * 6f + Vector3.up * 2f);
         }
 
-        /// <summary>Клуб чёрного дыма.</summary>
         public static void Smoke(Vector3 pos, float size)
         {
             if (SpawnFx("Smoke", pos, Quaternion.identity, size / 10f, null)) return;
@@ -277,7 +248,6 @@ namespace MorskoyBoy
                 new Color(0.08f, 0.08f, 0.08f, 0.7f), new Color(0.2f, 0.2f, 0.2f, 0f), 3.5f, new Vector3(3f, 7f, 1f));
         }
 
-        /// <summary>Цветная вспышка (сигналы и попадания по пришельцу).</summary>
         public static void Flash(Vector3 pos, float size, Color color)
         {
             if (SpawnFx("Flash", pos, Quaternion.identity, size / 20f, color)) return;

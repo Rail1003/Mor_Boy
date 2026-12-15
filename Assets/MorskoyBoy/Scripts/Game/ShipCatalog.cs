@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>
-    /// Каталог кораблей: из него игрок выбирает свой корабль, а союзники, вражеская эскадра и пришельцы
-    /// берутся случайно. Ассет правится в инспекторе — названия, состав; заполняется сборщиками моделей
-    /// («Морской бой → Собрать корабли флота» / «… инопланетные корабли»).
-    /// </summary>
     [CreateAssetMenu(fileName = "ShipCatalog", menuName = "Морской бой/Каталог кораблей")]
     public class ShipCatalog : ScriptableObject
     {
@@ -36,7 +31,6 @@ namespace MorskoyBoy
         public Entry RandomEarth(ICollection<Entry> avoid) { return Pick(earth, avoid); }
         public Entry RandomAlien(ICollection<Entry> avoid) { return Pick(aliens, avoid); }
 
-        /// <summary>Случайный корабль, по возможности не из avoid — чтобы в бою было разнообразие.</summary>
         static Entry Pick(List<Entry> list, ICollection<Entry> avoid)
         {
             var fresh = new List<Entry>();

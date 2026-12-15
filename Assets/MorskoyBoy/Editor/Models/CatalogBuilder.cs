@@ -6,11 +6,6 @@ using UnityEngine;
 
 namespace MorskoyBoy.EditorTools
 {
-    /// <summary>
-    /// Каталог кораблей (Data/ShipCatalog.asset) по префабам Resources/Ships: с BridgeAnchor — земной корабль,
-    /// с Emitter — пришелец. Уже заданные в инспекторе названия и удалённые вручную корабли не трогаются:
-    /// добавляются только новые префабы.
-    /// </summary>
     public static class CatalogBuilder
     {
         public const string CatalogPath = "Assets/MorskoyBoy/Data/ShipCatalog.asset";

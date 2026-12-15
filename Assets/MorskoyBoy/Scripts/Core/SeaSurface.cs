@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace MorskoyBoy
 {
-    /// <summary>Видимая поверхность: сетка с волнами вокруг игрока и плоская вода до горизонта.</summary>
     public class SeaSurface : MonoBehaviour
     {
         const int N = 100;
@@ -29,7 +28,6 @@ namespace MorskoyBoy
             return sea;
         }
 
-        // Сетка в сцене — плоская, для вида в редакторе; в игре строится своя, с волнами.
         void Awake() { GetComponent<MeshFilter>().sharedMesh = BuildMesh(); }
 
         void OnDestroy() { if (mesh != null) Destroy(mesh); }
